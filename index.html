@@ -138,6 +138,9 @@
   .note.full{opacity:1}
   .note.ghost{opacity:.42;box-shadow:none}
   .note.other{opacity:.22;box-shadow:none;transform:scale(.85)}
+  /* notes drawn above the strings: dimmed notes are solid, so the string never shows through */
+  .neck.above .note.ghost{opacity:1;background:color-mix(in srgb,var(--c) 42%,#2a1d15);color:color-mix(in srgb,var(--tc) 60%,#2a1d15)}
+  .neck.above .note.other{opacity:1;background:color-mix(in srgb,var(--c) 24%,#2a1d15);color:color-mix(in srgb,var(--tc) 40%,#2a1d15)}
   .note.root{box-shadow:0 0 0 3px #fff,0 2px 8px #000a;font-weight:800}
   .note.ghost.root{box-shadow:0 0 0 2px #ffffffaa}
   .note.flash{opacity:1!important;transform:scale(1.25);box-shadow:0 0 0 4px #ffffffaa,0 0 18px #fff8}
@@ -207,6 +210,7 @@
         </div>
         <div class="switches">
           <label class="sw-lbl"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
+          <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
           <label class="sw-lbl"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
           <div class="viewrow">
             <span>הצג</span>
@@ -332,7 +336,7 @@ function fillRoots(){
 
 function build(){
   neck.innerHTML = '';
-  neck.className = 'neck ' + (state.vertical ? 'v' : 'h');
+  neck.className = 'neck ' + (state.vertical ? 'v' : 'h') + ($('above').checked ? ' above' : '');
   if (state.vertical){
     neck.style.gridTemplateRows = `30px 46px repeat(${FRETS}, 44px)`;
     neck.style.gridTemplateColumns = '';
@@ -933,6 +937,8 @@ $('bpm').addEventListener('input', e => { state.bpm = +e.target.value; $('bpmVal
 $('metro').addEventListener('change', e => { unlock(); setMetro(e.target.checked); });
 $('playBtn').addEventListener('click', () => { unlock(); playScale(); });
 $('soundBtn').addEventListener('click', () => { unlock(); pluck(57); setTimeout(() => pluck(64), 180); });
+function applyAbove(){ $('neck').classList.toggle('above', $('above').checked); }
+$('above').addEventListener('change', applyAbove);
 $('rotBtn').addEventListener('click', () => { state.vertical = !state.vertical; build(); });
 
 fillRoots();
