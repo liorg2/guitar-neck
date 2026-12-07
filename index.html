@@ -871,7 +871,7 @@ function stopPlay(){
 }
 function scaleNotesInFrets(){              // every scale note on the neck, one per pitch, low to high
   const ints = scaleInts(), seen = new Set(), out = [];
-  for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
+  for (let s = 0; s < 6; s++) for (let f = state.fretLo; f <= state.fretHi; f++){   // only the focused frets, so a pitch is not "used up" by an out-of-range duplicate
     const m = OPEN[s] + f;
     if (!ints.includes(((m - state.root) % 12 + 12) % 12) || seen.has(m)) continue;
     seen.add(m); out.push({ s, f, m });
