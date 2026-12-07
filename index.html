@@ -885,6 +885,8 @@ function playScale(){
   if (state.box > 0) up = boxNotes(state.box);
   else up = fretsFull() ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
   up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && !accHidden(n.m % 12));
+  const r0 = up.findIndex(n => n.m % 12 === state.root);   // start on the tonic (e.g. C), not on the lowest scale note
+  if (r0 > 0) up = up.slice(r0);
   if (state.octOnly){
     const i = up.findIndex(n => n.m % 12 === state.root);
     if (i >= 0){
