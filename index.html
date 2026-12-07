@@ -108,6 +108,7 @@
   .fretrow select{appearance:none;-webkit-appearance:none;background:var(--stage2);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;min-width:82px;text-align:center;text-align-last:center}
   .fretrow small{color:var(--text);font-weight:500;font-size:13px}
   .ghostbtn:disabled{opacity:.4;cursor:default}
+  .chip.off{text-decoration:line-through;text-decoration-thickness:2px;opacity:.5}
   .cell.out{opacity:.3;pointer-events:none}
   .lbl.click{cursor:pointer;border-radius:6px}
   .lbl.click:hover{color:var(--text)}
@@ -327,7 +328,7 @@ function fillLegend(){
   L.appendChild(nat);
   for (let pc = 0; pc < 12; pc++){
     const b = document.createElement('button');
-    b.className = 'chip' + (state.filter.has(pc) ? ' on' : '');
+    b.className = 'chip' + (state.filter.has(pc) ? ' on' : '') + (accHidden(pc) ? ' off' : '');
     b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
     b.onclick = () => {
       state.filter.has(pc) ? state.filter.delete(pc) : state.filter.add(pc);
