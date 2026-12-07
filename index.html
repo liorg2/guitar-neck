@@ -104,6 +104,14 @@
   .chip.on{background:var(--text);color:var(--stage);border-color:var(--text);font-weight:700}
   .sw{width:14px;height:14px;border-radius:50%;display:inline-block;flex:none}
   .filter-cap{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:var(--muted);margin-top:2px}
+  .fretrow{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13px;color:var(--muted);margin:2px 0 10px}
+  .fretrow select{appearance:none;-webkit-appearance:none;background:var(--stage2);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:6px 14px;font-size:14px;cursor:pointer;min-width:82px;text-align:center;text-align-last:center}
+  .fretrow small{color:var(--text);font-weight:500;font-size:13px}
+  .ghostbtn:disabled{opacity:.4;cursor:default}
+  .cell.out{opacity:.3;pointer-events:none}
+  .lbl.click{cursor:pointer;border-radius:6px}
+  .lbl.click:hover{color:var(--text)}
+  .lbl.out{opacity:.35}
   .ghostbtn{border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px;cursor:pointer}
 
   /* ---------- Neck ---------- */
@@ -226,6 +234,15 @@
   </div>
   <div class="filter" id="colorLegend"></div>
 
+  <div class="fretrow">
+    <span>הצג רק סריגים</span>
+    <select id="fretLo" aria-label="מסריג"></select>
+    <span>עד</span>
+    <select id="fretHi" aria-label="עד סריג"></select>
+    <button class="ghostbtn" id="fretAll">הכל</button>
+    <small id="fretHint"></small>
+  </div>
+
   <div class="scroller" id="scroller" dir="ltr">
     <div class="neck" id="neck"></div>
   </div>
@@ -255,11 +272,12 @@ const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
 const state = { nota:'he', root:0, scale:'minor', box:1, view:'all', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false };
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, fretLo:0, fretHi:FRETS };
 
 const $ = id => document.getElementById(id);
 const neck = $('neck');
-let cells = [];               // cells[s][f] -> note element
+let cells = [];
+let lbls = [];               // cells[s][f] -> note element
 
 const nm = pc => (state.nota === 'he' ? HE : EN)[pc];
 
@@ -325,6 +343,7 @@ function build(){
     neck.style.gridTemplateRows = 'repeat(6, 40px) 26px';
   }
   cells = OPEN.map(() => []);
+  lbls = [];
   // String numbers: 1 = high E (thinnest) ... 6 = low E (thickest)
   for (let s = 0; s < 6; s++){
     const n = document.createElement('div');
@@ -344,6 +363,8 @@ function build(){
     l.innerHTML = (f === 0 ? '' : `<span>${f}</span>`) + dots;
     if (state.vertical){ l.style.gridRow = f + 2; l.style.gridColumn = 1; }
     else { l.style.gridRow = 7; l.style.gridColumn = f + 2; }
+    lbls[f] = l;
+    if (f > 0){ l.classList.add('click'); l.title = 'הצג רק את הסריג הזה'; l.addEventListener('click', () => tapFret(f)); }
     neck.appendChild(l);
 
     for (let s = 0; s < 6; s++){
@@ -424,6 +445,34 @@ function fillBoxes(){
   if (state.box === 0) sel.value = '0';
 }
 
+/* ---------- Focus on certain frets ---------- */
+const fretsFull = () => state.fretLo === 0 && state.fretHi === FRETS;
+function syncFretUi(){
+  $('fretLo').value = state.fretLo; $('fretHi').value = state.fretHi;
+  $('fretAll').disabled = fretsFull();
+  $('fretHint').textContent = fretsFull() ? '' :
+    (state.fretLo === state.fretHi ? (state.fretLo === 0 ? 'מיתרים פתוחים' : 'סריג ' + state.fretLo)
+                                   : 'סריגים \u2066' + state.fretLo + '–' + state.fretHi + '\u2069');
+}
+function setFrets(lo, hi, scroll){
+  state.fretLo = Math.max(0, Math.min(FRETS, lo));
+  state.fretHi = Math.max(state.fretLo, Math.min(FRETS, hi));
+  stopPlay(); render();
+  if (scroll) cells[0][state.fretLo].parentElement.scrollIntoView({ block: state.vertical ? 'center' : 'nearest', inline:'start', behavior:'smooth' });
+}
+function tapFret(f){                       // tap a fret number: that fret only; tap a second one to widen the range
+  if (!fretsFull() && state.fretLo === state.fretHi && f !== state.fretLo) setFrets(Math.min(f, state.fretLo), Math.max(f, state.fretHi));
+  else setFrets(f, f);
+}
+function fillFretSelects(){
+  ['fretLo', 'fretHi'].forEach(id => {
+    const sel = $(id); sel.innerHTML = '';
+    for (let f = 0; f <= FRETS; f++){
+      const o = document.createElement('option'); o.value = f; o.textContent = f === 0 ? '0 (פתוח)' : f; sel.appendChild(o);
+    }
+  });
+}
+
 function render(){
   const ints = scaleInts();
   const scalePcs = ints ? ints.map(i => (state.root + i) % 12) : null;
@@ -450,8 +499,13 @@ function render(){
     } else {
       cls += state.view === 'all' ? ' other' : ' hidden';
     }
+    const inRange = f >= state.fretLo && f <= state.fretHi;
+    if (!inRange) cls = 'note hidden';
+    el.parentElement.classList.toggle('out', !inRange);
     el.className = cls;
   }
+  lbls.forEach((l, f) => l.classList.toggle('out', f < state.fretLo || f > state.fretHi));
+  syncFretUi();
 
   $('boxSel').disabled = !ints;
   [...$('viewSeg').children].forEach(b => { b.disabled = !ints; b.classList.toggle('on', b.dataset.v === state.view); });
@@ -796,10 +850,22 @@ function setPlayUi(on){
 function stopPlay(){
   scaleRun = null; setPlayUi(false); idleCheck();
 }
+function scaleNotesInFrets(){              // every scale note on the neck, one per pitch, low to high
+  const ints = scaleInts(), seen = new Set(), out = [];
+  for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
+    const m = OPEN[s] + f;
+    if (!ints.includes(((m - state.root) % 12 + 12) % 12) || seen.has(m)) continue;
+    seen.add(m); out.push({ s, f, m });
+  }
+  return out.sort((a, b) => a.m - b.m);
+}
 function playScale(){
   if (scaleRun){ stopPlay(); return; }
   if (!SCALES[state.scale]) return;
-  let up = boxNotes(state.box > 0 ? state.box : 1);
+  let up;
+  if (state.box > 0) up = boxNotes(state.box);
+  else up = fretsFull() ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
+  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi);
   if (state.octOnly){
     const i = up.findIndex(n => n.m % 12 === state.root);
     if (i >= 0){
@@ -807,6 +873,10 @@ function playScale(){
       const j = up.findIndex(n => n.m === top);
       up = j > i ? up.slice(i, j + 1) : up.slice(i);
     }
+  }
+  if (!up.length){
+    $('fretHint').textContent = 'אין תווי סולם בסריגים שנבחרו';
+    return;
   }
   const seq = up.concat(up.slice(0, -1).reverse());
   setPlayUi(true);
@@ -851,6 +921,10 @@ $('boxSel').addEventListener('change', e => { state.box = +e.target.value; stopP
   });
   loadSoundfont(state.sound);            // start fetching the default instrument right away
 })();
+fillFretSelects(); syncFretUi();
+$('fretLo').addEventListener('change', e => { const lo = +e.target.value; setFrets(lo, Math.max(lo, state.fretHi), true); });
+$('fretHi').addEventListener('change', e => { const hi = +e.target.value; setFrets(Math.min(hi, state.fretLo), hi, true); });
+$('fretAll').addEventListener('click', () => setFrets(0, FRETS));
 $('viewSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.disabled) return;
   state.view = b.dataset.v; render();
