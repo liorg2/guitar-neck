@@ -277,7 +277,7 @@ const boxCount = () => { const sc = SCALES[state.scale]; return sc ? (sc.base ? 
 const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
-const state = { nota:'he', root:0, scale:'minor', box:1, view:'all', sound:'steel', metro:false,
+const state = { nota:'he', root:0, scale:'minor', box:0, view:'all', sound:'steel', metro:false,
                 vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, fretLo:0, fretHi:3, acc:'nat', spell:'sharp' };
 
 const $ = id => document.getElementById(id);
