@@ -42,7 +42,7 @@
   .brand p{margin:0;font-size:13px;opacity:.75}
 
   .toggle{display:flex;background:#2b1d0822;border-radius:999px;padding:3px;box-shadow:inset 0 1px 3px #0004}
-  .toggle button{border:0;background:transparent;color:var(--ink);padding:5px 13px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer}
+  .toggle button{white-space:nowrap;border:0;background:transparent;color:var(--ink);padding:5px 13px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer}
   .toggle button.on{background:var(--ink);color:var(--enamel);font-weight:700}
 
   .knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
@@ -136,6 +136,8 @@
   .note{position:relative;z-index:1;min-width:34px;height:30px;padding:0 5px;border-radius:15px;display:flex;align-items:center;justify-content:center;
         font-size:13px;font-weight:700;line-height:1;white-space:nowrap;background:var(--c);color:var(--tc);box-shadow:0 2px 6px #0008;
         transition:transform .12s, box-shadow .12s, opacity .12s}
+  .note small.en,.chip small.en,.tok small.en,.q-choices small.en{font-size:.68em;font-weight:500;opacity:.8;margin-inline-start:2px}
+  .toggle button small{font-size:.75em;font-weight:500}
   .note.hidden{opacity:0}
   .note.full{opacity:1}
   .note.ghost{opacity:.42;box-shadow:none}
@@ -161,7 +163,8 @@
     .pedal{padding:14px 14px 12px}
     .brand h1{font-size:28px}
     .brand p{display:none}
-    .toggle button{padding:4px 11px}
+    .toggle button{padding:4px 8px;font-size:13px}
+    .brand{flex-wrap:wrap;row-gap:8px}
     .knobs{grid-template-columns:1fr 1fr}
     .q-prompt{font-size:19px}
   }
@@ -256,6 +259,7 @@
         <p>הקישו על תו כדי לשמוע אותו</p>
       </div>
       <div class="toggle" id="notaSeg" role="group" aria-label="שיטת כתיבה">
+        <button data-n="both">דו <small>(C)</small></button>
         <button data-n="he" class="on">דו רה מי</button>
         <button data-n="lt">Do Re Mi</button>
         <button data-n="en">C D E</button>
@@ -438,7 +442,7 @@ const PREF_KEY = 'guitarNeck.prefs.v1';
 const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch (e) { return {}; } })();
 (function applyStatePrefs(){
   const P = PREFS, ok = (v, t) => typeof v === t;
-  if (['he','lt','en'].includes(P.nota)) state.nota = P.nota;
+  if (['he','lt','en','both'].includes(P.nota)) state.nota = P.nota;
   if (Number.isInteger(P.root) && P.root >= 0 && P.root < 12) state.root = P.root;
   if (ok(P.scale, 'string')) state.scale = P.scale;        // validated against SCALES once they exist
   if (ok(P.chord, 'string')) state.chord = P.chord;
@@ -482,7 +486,11 @@ const accHidden = pc => (state.acc === 'nat' && ACC.includes(pc)) || (state.acc 
 const LT  = ['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
 const LTF = ['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si'];
 const NAMES = { he:[HE,HEF], en:[EN,ENF], lt:[LT,LTF] };
+const BOTH = HE.map((h, i) => `${h} \u2066(${EN[i]})\u2069`);
+NAMES.both = [BOTH, BOTH];
 const nm = pc => NAMES[state.nota][state.spell === 'flat' ? 1 : 0][pc];
+// HTML version: with both notations the letter name sits small in parentheses
+const nmH = pc => state.nota === 'both' ? `${HE[pc]}<small class="en" dir="ltr">(${EN[pc]})</small>` : nm(pc);
 
 // A distinct colour for each of the 12 notes: naturals bright, sharps deeper.
 const NATURAL = [1,0,1,0,1,1,0,1,0,1,0,1];
@@ -519,7 +527,7 @@ function fillLegend(){
   for (let pc = 0; pc < 12; pc++){
     const b = document.createElement('button');
     b.className = 'chip' + (state.filter.has(pc) ? ' on' : '') + (accHidden(pc) ? ' off' : '');
-    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
+    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nmH(pc)}`;
     b.onclick = () => {
       state.filter.has(pc) ? state.filter.delete(pc) : state.filter.add(pc);
       fillLegend(); render();
@@ -696,7 +704,7 @@ function render(){
   for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
     const el = cells[s][f];
     const pc = (OPEN[s] + f) % 12;
-    el.textContent = nm(pc);
+    el.innerHTML = nmH(pc);
     el.style.setProperty('--c', COLORS[pc]);
     el.style.setProperty('--tc', textColor(pc));
     let cls = 'note';
@@ -739,9 +747,9 @@ function render(){
   $('playBtn').disabled = !ints;
   if (ints){
     const sc = SCALES[cur()];
-    const title = sc.chord ? `אקורד ${nm(state.root)} ${sc.name} <bdi dir="ltr">(${EN[state.root].replace('♯','#')}${sc.sym})</bdi>` : sc.name + ' ב' + nm(state.root);
+    const title = sc.chord ? `אקורד ${state.nota === 'both' ? HE[state.root] : nm(state.root)} ${sc.name} <bdi dir="ltr">(${EN[state.root].replace('♯','#')}${sc.sym})</bdi>` : sc.name + ' ב־' + nmH(state.root);
     $('info').innerHTML = `<h2>${title}</h2>` + scalePcs.map(pc =>
-      `<span class="tok${pc === state.root ? ' r' : ''}" style="background:${COLORS[pc]};color:${textColor(pc)}">${nm(pc)}</span>`).join('');
+      `<span class="tok${pc === state.root ? ' r' : ''}" style="background:${COLORS[pc]};color:${textColor(pc)}">${nmH(pc)}</span>`).join('');
   } else {
     $('info').innerHTML = '<h2>כל התווים</h2><span class="hint">כיוון סטנדרטי E A D G B E</span>';
   }
@@ -1156,7 +1164,7 @@ function fillChordChips(){
   for (let pc = 0; pc < 12; pc++){
     const b = document.createElement('button');
     b.className = 'chip' + (pc === state.root ? ' on' : '');
-    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
+    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nmH(pc)}`;
     b.onclick = () => { unlock(); state.root = pc; $('rootSel').value = pc; state.chPos = 0; fillChordChips(); goShape(0, true); };
     R.appendChild(b);
   }
@@ -1289,7 +1297,7 @@ function fillOct(){
   for (let pc = 0; pc < 12; pc++){
     const b = document.createElement('button');
     b.className = 'chip' + (pc === oct.pc ? ' on' : '');
-    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
+    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nmH(pc)}`;
     b.onclick = () => { unlock(); oct.pc = pc; pluck(OPEN[0] + ((pc - 4 + 12) % 12)); fillOct(); render(); };
     N.appendChild(b);
   }
@@ -1349,7 +1357,7 @@ if (['easy','hard'].includes(PREFS.prDiff)) pr.diff = PREFS.prDiff;
 if (Array.isArray(PREFS.prStrings)){ const st = PREFS.prStrings.filter(n => Number.isInteger(n) && n >= 0 && n < 6); if (st.length) pr.strings = new Set(st); }
 const maxWrong = () => pr.diff === 'easy' ? 2 : 3;
 const prCfg = () => ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0 });
-const tok = pc => `<span class="tok" style="background:${COLORS[pc]};color:${textColor(pc)}">${nm(pc)}</span>`;
+const tok = pc => `<span class="tok" style="background:${COLORS[pc]};color:${textColor(pc)}">${nmH(pc)}</span>`;
 
 function saveStats(){ try { localStorage.setItem(PR_KEY, JSON.stringify(pr.stats)); } catch (e) {} }
 function record(ok){
@@ -1389,13 +1397,13 @@ function buildChoices(){
   if (!pr.ex || pr.ex.type !== 'guess') return;
   for (const pc of pr.ex.choices){
     const b = document.createElement('button');
-    b.dataset.pc = pc; b.textContent = nm(pc);
+    b.dataset.pc = pc; b.innerHTML = nmH(pc);
     b.onclick = () => answerGuess(pc, b);
     C.appendChild(b);
   }
 }
 function relabelPractice(){
-  [...$('qChoices').children].forEach(b => b.textContent = nm(+b.dataset.pc));
+  [...$('qChoices').children].forEach(b => b.innerHTML = nmH(+b.dataset.pc));
   renderQuiz($('qMsg').dataset.keep || '');
 }
 function renderQuiz(msg, kind){
@@ -1430,7 +1438,7 @@ function wrongTap(s, f){
   pr.marks.set(k, 'bad');
   setTimeout(() => { if (pr.marks.get(k) === 'bad'){ pr.marks.delete(k); render(); } }, 1100);
   if (pr.wrong >= maxWrong()){ reveal(); finish(false, 2400, true); }
-  else renderQuiz(`זה ${nm((OPEN[s] + f) % 12)}. נסו שוב`, 'bad');
+  else renderQuiz(`זה ${nmH((OPEN[s] + f) % 12)}. נסו שוב`, 'bad');
 }
 function practiceTap(s, f){
   const ex = pr.ex;
@@ -1471,7 +1479,7 @@ function renderPractice(){
     const el = cells[s][f], pc = (OPEN[s] + f) % 12, k = s + '-' + f;
     const allowed = f >= state.fretLo && f <= state.fretHi && pr.strings.has(s);
     el.parentElement.classList.toggle('out', !allowed);
-    el.textContent = nm(pc);
+    el.innerHTML = nmH(pc);
     el.style.setProperty('--c', COLORS[pc]);
     el.style.setProperty('--tc', textColor(pc));
     const m = pr.marks.get(k);
