@@ -415,7 +415,43 @@ const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
 const state = { nota:'he', root:0, scale:'minor', box:0, view:'all', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp' };
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true };
+
+/* ---------- Saved choices (localStorage) ---------- */
+const PREF_KEY = 'guitarNeck.prefs.v1';
+const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) || {}; } catch (e) { return {}; } })();
+(function applyStatePrefs(){
+  const P = PREFS, ok = (v, t) => typeof v === t;
+  if (['he','lt','en'].includes(P.nota)) state.nota = P.nota;
+  if (Number.isInteger(P.root) && P.root >= 0 && P.root < 12) state.root = P.root;
+  if (ok(P.scale, 'string')) state.scale = P.scale;        // validated against SCALES once they exist
+  if (ok(P.chord, 'string')) state.chord = P.chord;
+  if (Number.isInteger(P.box) && P.box >= 0) state.box = P.box;
+  if (['all','scale','box'].includes(P.view)) state.view = P.view;
+  if (['all','scale'].includes(P.chView)) state.chView = P.chView;
+  if (ok(P.sound, 'string')) state.sound = P.sound;
+  if (Number.isInteger(P.bpm) && P.bpm >= 40 && P.bpm <= 260) state.bpm = P.bpm;
+  if (ok(P.octOnly, 'boolean')) state.octOnly = P.octOnly;
+  if (ok(P.above, 'boolean')) state.above = P.above;
+  if (ok(P.vertical, 'boolean')) state.vertical = P.vertical;
+  if (['all','nat'].includes(P.acc)) state.acc = P.acc;
+  if (Number.isInteger(P.fretLo) && Number.isInteger(P.fretHi) && P.fretLo >= 0 && P.fretLo <= P.fretHi && P.fretHi <= 22){ state.fretLo = P.fretLo; state.fretHi = P.fretHi; }
+  if (Array.isArray(P.filter)) state.filter = new Set(P.filter.filter(n => Number.isInteger(n) && n >= 0 && n < 12));
+})();
+let prefsTimer = null;
+function savePrefs(){
+  clearTimeout(prefsTimer);
+  prefsTimer = setTimeout(() => {
+    const inCh = state.mode === 'chords';
+    const d = { nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
+      view: inCh ? (state.exView || 'all') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
+      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, above:$('above').checked, vertical:state.vertical,
+      acc:state.acc, fretLo:state.fretLo, fretHi:state.fretHi, filter:[...state.filter] };
+    if (typeof oct !== 'undefined') Object.assign(d, { octPc:oct.pc, octRules:[...oct.rules] });
+    if (typeof pr !== 'undefined') Object.assign(d, { prType:pr.type, prPool:pr.pool, prDiff:pr.diff, prStrings:[...pr.strings] });
+    try { localStorage.setItem(PREF_KEY, JSON.stringify(d)); } catch (e) {}
+  }, 150);
+}
 
 const $ = id => document.getElementById(id);
 const neck = $('neck');
@@ -632,6 +668,7 @@ function fillFretSelects(){
 }
 
 function render(){
+  savePrefs();
   if (state.mode === 'practice'){ renderPractice(); return; }
   const ints = scaleInts();
   const scalePcs = ints ? ints.map(i => (state.root + i) % 12) : null;
@@ -766,6 +803,7 @@ const SOUNDS = {
   piano:      { label:'פסנתר',              sf:'acoustic_grand_piano',  gain:13,   fb:'rhodes' },
   epiano:     { label:'פסנתר חשמלי',        sf:'electric_piano_1',      gain:4.7,  fb:'rhodes' }
 };
+if (!SOUNDS[state.sound]) state.sound = 'steel';
 
 const SF = {};                         // soundfont name -> { state, bufs: Map(midi -> AudioBuffer), promise }
 const SF_LO = 36, SF_HI = 92;          // notes the neck can reach, with some margin
@@ -1174,6 +1212,8 @@ function onCellTap(s, f, n){
 /* ---------- Octave patterns (rules and positions come from theory.js) ---------- */
 const RULE_COLORS = { '6-4':'#ff6b6b', '5-3':'#ffd166', '4-2':'#4dd4ac', '3-1':'#6aa9ff', '6-1':'#c084fc' };
 const oct = { on:false, pc:0, rules:new Set(Theory.OCTAVE_RULES.map(r => r.id)) };
+if (Number.isInteger(PREFS.octPc) && PREFS.octPc >= 0 && PREFS.octPc < 12) oct.pc = PREFS.octPc;
+if (Array.isArray(PREFS.octRules)) oct.rules = new Set(PREFS.octRules.filter(id => Theory.OCTAVE_RULES.some(r => r.id === id)));
 let ov = null;
 function fillOct(){
   const N = $('octNotes'); N.innerHTML = '';
@@ -1234,6 +1274,10 @@ function loadStats(){
 }
 const pr = { type:'find', pool:'nat', diff:'easy', strings:new Set([0,1,2,3,4,5]), ex:null,
              marks:new Map(), found:new Set(), wrong:0, done:false, timer:null, stats:loadStats() };
+if (['find','findAll','guess'].includes(PREFS.prType)) pr.type = PREFS.prType;
+if (['nat','all'].includes(PREFS.prPool)) pr.pool = PREFS.prPool;
+if (['easy','hard'].includes(PREFS.prDiff)) pr.diff = PREFS.prDiff;
+if (Array.isArray(PREFS.prStrings)){ const st = PREFS.prStrings.filter(n => Number.isInteger(n) && n >= 0 && n < 6); if (st.length) pr.strings = new Set(st); }
 const maxWrong = () => pr.diff === 'easy' ? 2 : 3;
 const prCfg = () => ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0 });
 const tok = pc => `<span class="tok" style="background:${COLORS[pc]};color:${textColor(pc)}">${nm(pc)}</span>`;
@@ -1373,7 +1417,12 @@ function renderPractice(){
   syncFretUi();
   drawOverlay();
 }
-function setMode(m){
+const MODE_HASH = { explore:'', chords:'#chords', practice:'#practice' };
+const modeFromHash = () => Object.keys(MODE_HASH).find(k => MODE_HASH[k] && MODE_HASH[k] === location.hash) || 'explore';
+function setMode(m, fromUrl){
+  if (!fromUrl && location.hash !== MODE_HASH[m]){
+    try { history.pushState(null, '', MODE_HASH[m] || location.pathname + location.search); } catch (e) { location.hash = MODE_HASH[m]; }
+  }
   if (state.mode === m) return;
   state.mode = m;
   document.body.classList.toggle('practice', m === 'practice');
@@ -1395,6 +1444,8 @@ function setMode(m){
     fillBoxes(); render();
   }
 }
+window.addEventListener('popstate', () => setMode(modeFromHash(), true));
+window.addEventListener('hashchange', () => setMode(modeFromHash(), true));
 $('modeTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 $('octMode').addEventListener('change', e => setOct(e.target.checked));
 $('prType').addEventListener('change', e => { pr.type = e.target.value; newExercise(); });
@@ -1406,8 +1457,18 @@ fillStrings();
 
 fillRoots();
 fillLegend();
+// sync the controls with the saved choices
+if (!SCALES[state.scale] || SCALES[state.scale].chord) state.scale = 'minor';
+if (!SCALES[state.chord] || !SCALES[state.chord].chord) state.chord = 'ch_maj';
+[...$('notaSeg').children].forEach(b => b.classList.toggle('on', b.dataset.n === state.nota));
+$('scaleSel').value = state.scale; $('chordSel').value = state.chord;
+$('bpm').value = state.bpm; $('bpmVal').textContent = state.bpm;
+$('octOnly').checked = state.octOnly; $('above').checked = state.above;
+$('prType').value = pr.type; $('prPool').value = pr.pool; $('prDiff').value = pr.diff; fillStrings();
+['change', 'click'].forEach(ev => document.addEventListener(ev, savePrefs));
 fillBoxes();
 build();
+if (modeFromHash() !== 'explore') setMode(modeFromHash(), true);
 </script>
 </body>
 </html>
