@@ -171,7 +171,9 @@
   .modes button.on{color:var(--text);border-bottom-color:var(--enamel);font-weight:700}
   .pr-only,.ch-only{display:none}
   body.chords .sc-only{display:none}
-  body.chords .knob.ch-only{display:flex}
+  body.chords .knob.ch-only{display:none}
+  .chordpanel{display:none;margin-top:12px}
+  body.chords .chordpanel{display:block}
   body.chords span.ch-only{display:inline}
   body.practice .ex-only{display:none}
   body.practice .knobs.pr-only{display:grid}
@@ -276,7 +278,7 @@
           <option value="ch_5">פאוור קורד (5)</option>
         </select>
       </label>
-      <label class="knob"><span>טוניקה</span><select id="rootSel"></select></label>
+      <label class="knob sc-only"><span>טוניקה</span><select id="rootSel"></select></label>
       <label class="knob sc-only"><span>מיקום</span><select id="boxSel"></select></label>
       <label class="knob"><span>צליל <small id="sfStatus"></small></span><select id="soundSel"></select></label>
     </div>
@@ -326,6 +328,13 @@
       </div>
     </div>
   </section>
+
+  <div class="chordpanel" id="chordPanel">
+    <div class="filter-cap"><span>שורש</span></div>
+    <div class="filter" id="chRoots"></div>
+    <div class="filter-cap"><span>סוג אקורד</span></div>
+    <div class="filter" id="chTypes"></div>
+  </div>
 
   <div class="scaleline ex-only oct-hide" id="info"></div>
 
@@ -1036,6 +1045,24 @@ function chordVoicing(){
   }
   return v;
 }
+function fillChordChips(){
+  const R = $('chRoots'); R.innerHTML = '';
+  for (let pc = 0; pc < 12; pc++){
+    const b = document.createElement('button');
+    b.className = 'chip' + (pc === state.root ? ' on' : '');
+    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
+    b.onclick = () => { unlock(); state.root = pc; $('rootSel').value = pc; fillChordChips(); render(); strumChord(); };
+    R.appendChild(b);
+  }
+  const T = $('chTypes'); T.innerHTML = '';
+  for (const o of $('chordSel').options){
+    const b = document.createElement('button');
+    b.className = 'chip' + (o.value === state.chord ? ' on' : '');
+    b.textContent = o.textContent;
+    b.onclick = () => { unlock(); state.chord = o.value; $('chordSel').value = o.value; fillChordChips(); render(); strumChord(); };
+    T.appendChild(b);
+  }
+}
 function strumChord(){
   stopPlay();
   const v = chordVoicing();
@@ -1085,7 +1112,7 @@ $('notaSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   state.nota = b.dataset.n;
   [...$('notaSeg').children].forEach(x => x.classList.toggle('on', x === b));
-  fillRoots(); fillLegend(); fillOct(); render(); if (state.mode === 'practice') relabelPractice();
+  fillRoots(); fillLegend(); fillOct(); fillChordChips(); render(); if (state.mode === 'practice') relabelPractice();
 });
 $('rootSel').addEventListener('change', e => { state.root = +e.target.value; stopPlay(); render(); });
 $('scaleSel').addEventListener('change', e => {
@@ -1359,6 +1386,7 @@ function setMode(m){
     clearTimeout(pr.timer);
     if (m === 'chords' && oct.on) setOct(false);
     if (m === 'chords' && state.view === 'box') state.view = 'scale';
+    if (m === 'chords') fillChordChips();
     fillBoxes(); render();
   }
 }
