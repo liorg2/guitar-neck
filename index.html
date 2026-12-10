@@ -1013,7 +1013,42 @@ function scaleNotesInFrets(){              // every scale note on the neck, one 
   }
   return out.sort((a, b) => a.m - b.m);
 }
+// One playable voicing in the chosen frets: the root on the lowest string that has it, then the lowest chord tone
+// on each higher string; if a chord tone is missing, swap it in for a doubled note or the fifth.
+function chordVoicing(){
+  const ints = scaleInts(), pcs = ints.map(i => (state.root + i) % 12);
+  const fifth = ints.includes(7) ? (state.root + 7) % 12 : -1;
+  const at = (s, f) => ({ s, f, m: OPEN[s] + f });
+  const frets = s => { const o = []; for (let f = state.fretLo; f <= state.fretHi; f++) o.push(f); return o; };
+  let start = -1, v = [];
+  for (let s = 0; s < 6 && start < 0; s++){ const f = frets(s).find(f => (OPEN[s] + f) % 12 === state.root); if (f != null){ start = s; v.push(at(s, f)); } }
+  if (start < 0) return [];
+  for (let s = start + 1; s < 6; s++){ const f = frets(s).find(f => pcs.includes((OPEN[s] + f) % 12)); if (f != null) v.push(at(s, f)); }
+  for (const pc of pcs){
+    if (v.some(n => n.m % 12 === pc)) continue;
+    for (let i = v.length - 1; i > 0; i--){
+      const n = v[i], cur = n.m % 12;
+      const dup = v.filter(x => x.m % 12 === cur).length > 1;
+      if (!dup && cur !== fifth) continue;
+      const f = frets(n.s).find(f => (OPEN[n.s] + f) % 12 === pc);
+      if (f != null){ v[i] = at(n.s, f); break; }
+    }
+  }
+  return v;
+}
+function strumChord(){
+  stopPlay();
+  const v = chordVoicing();
+  if (!v.length){ $('fretHint').textContent = 'אין תווי אקורד בסריגים שנבחרו'; return; }
+  audio();
+  const t0 = ctx.currentTime + 0.03;
+  v.forEach((n, i) => {
+    pluck(n.m, 2.2, t0 + i * 0.035);
+    setTimeout(() => flash(cells[n.s][n.f], 900), i * 35);
+  });
+}
 function playScale(){
+  if (isChord()){ strumChord(); return; }
   if (scaleRun){ stopPlay(); return; }
   if (!SCALES[cur()]) return;
   let up;
