@@ -259,7 +259,7 @@
         <p>הקישו על תו כדי לשמוע אותו</p>
       </div>
       <div class="toggle" id="notaSeg" role="group" aria-label="שיטת כתיבה">
-        <button data-n="both">דו <small>(C)</small></button>
+        <button data-n="both">C <small>(דו)</small></button>
         <button data-n="he" class="on">דו רה מי</button>
         <button data-n="lt">Do Re Mi</button>
         <button data-n="en">C D E</button>
@@ -486,11 +486,11 @@ const accHidden = pc => (state.acc === 'nat' && ACC.includes(pc)) || (state.acc 
 const LT  = ['Do','Do♯','Re','Re♯','Mi','Fa','Fa♯','Sol','Sol♯','La','La♯','Si'];
 const LTF = ['Do','Re♭','Re','Mi♭','Mi','Fa','Sol♭','Sol','La♭','La','Si♭','Si'];
 const NAMES = { he:[HE,HEF], en:[EN,ENF], lt:[LT,LTF] };
-const BOTH = HE.map((h, i) => `${h} \u2066(${EN[i]})\u2069`);
+const BOTH = HE.map((h, i) => `\u2066${EN[i]}\u2069 (${h})`);
 NAMES.both = [BOTH, BOTH];
 const nm = pc => NAMES[state.nota][state.spell === 'flat' ? 1 : 0][pc];
-// HTML version: with both notations the letter name sits small in parentheses
-const nmH = pc => state.nota === 'both' ? `${HE[pc]}<small class="en" dir="ltr">(${EN[pc]})</small>` : nm(pc);
+// HTML version: with both notations the Hebrew name sits small in parentheses
+const nmH = pc => state.nota === 'both' ? `<bdi dir="ltr">${EN[pc]}</bdi><small class="en">(${HE[pc]})</small>` : nm(pc);
 
 // A distinct colour for each of the 12 notes: naturals bright, sharps deeper.
 const NATURAL = [1,0,1,0,1,1,0,1,0,1,0,1];
