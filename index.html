@@ -339,10 +339,10 @@
   <div class="scaleline ex-only oct-hide" id="info"></div>
 
   <div class="filter-cap">
-    <span class="ex-only oct-hide">הצג רק תווים מסוימים</span>
+    <span class="ex-only oct-hide sc-only">הצג רק תווים מסוימים</span>
     <button class="ghostbtn" id="rotBtn">סובב צוואר</button>
   </div>
-  <div class="filter ex-only oct-hide" id="colorLegend"></div>
+  <div class="filter ex-only oct-hide sc-only" id="colorLegend"></div>
 
   <div class="octpanel ex-only" id="octPanel" hidden>
     <h3>תבניות אוקטבה<small>בחרו תו, או הקישו על מקום בצוואר</small></h3>
@@ -681,7 +681,7 @@ function render(){
     el.style.setProperty('--c', COLORS[pc]);
     el.style.setProperty('--tc', textColor(pc));
     let cls = 'note';
-    if (state.filter.size){
+    if (state.filter.size && !isChord()){   // the note filter belongs to the scales tab
       cls += state.filter.has(pc) ? ' full' : ' hidden';
       if (scalePcs && pc === state.root && state.filter.has(pc)) cls += ' root';
     } else if (!scalePcs){
