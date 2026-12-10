@@ -162,7 +162,60 @@
     .brand p{display:none}
     .toggle button{padding:4px 11px}
     .knobs{grid-template-columns:1fr 1fr}
+    .q-prompt{font-size:19px}
   }
+  /* ---------- Modes: explore / practice ---------- */
+  .modes{display:flex;gap:4px;margin:0 0 10px;border-bottom:1px solid var(--line)}
+  .modes button{border:0;background:transparent;color:var(--muted);font-size:15px;font-weight:500;padding:8px 14px 10px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
+  .modes button.on{color:var(--text);border-bottom-color:var(--enamel);font-weight:700}
+  .pr-only{display:none}
+  body.practice .ex-only{display:none}
+  body.practice .knobs.pr-only{display:grid}
+  body.practice .quiz.pr-only{display:flex}
+  body.practice .pedal .pr-knobs{grid-column:1 / -1}
+  body.oct .oct-hide{display:none}
+  .strsel{display:flex;gap:4px;direction:ltr;justify-content:flex-end}
+  .strsel button{width:32px;height:34px;border-radius:9px;border:0;background:#2b1d0833;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;box-shadow:inset 0 1px 3px #0004}
+  .strsel button.on{background:var(--ink);color:var(--enamel)}
+
+  /* ---------- Octave patterns ---------- */
+  .octpanel{background:var(--stage2);border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin:2px 0 10px}
+  .octpanel h3{margin:0 0 8px;font-size:15px;font-weight:700}
+  .octpanel h3 small{font-weight:400;color:var(--muted);margin-inline-start:8px;font-size:13px}
+  .oct-rules{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .rule{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--text);font-size:13px;cursor:pointer}
+  .rule i{width:18px;height:4px;border-radius:2px;flex:none}
+  .rule b{font-weight:700}
+  .rule.off{opacity:.4}
+  .rule.off i{background:var(--muted)!important}
+  .ov{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
+
+  /* ---------- Practice ---------- */
+  .quiz{align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;background:var(--stage2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:2px 0 10px}
+  .q-main{display:flex;flex-direction:column;gap:8px;min-width:0}
+  .q-prompt{font-family:"Secular One",Rubik,sans-serif;font-size:22px;line-height:1.2;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .q-prompt .tok{font-family:Rubik,sans-serif;font-size:17px;height:34px;min-width:48px;border-radius:17px}
+  .q-prompt small{font-family:Rubik,sans-serif;font-size:14px;color:var(--muted)}
+  .q-msg{font-size:14px;color:var(--muted);min-height:1.2em}
+  .q-msg.ok{color:#5fe39a}.q-msg.bad{color:#ff8a8a}
+  .q-choices{display:flex;flex-wrap:wrap;gap:6px}
+  .q-choices:empty{display:none}
+  .q-choices button{min-width:58px;padding:9px 14px;border-radius:12px;border:1px solid var(--line);background:#1b2330;color:var(--text);font-size:16px;font-weight:700;cursor:pointer}
+  .q-choices button:hover:not(:disabled){border-color:var(--text)}
+  .q-choices button.ok{background:#1f8a4c;border-color:#5fe39a}
+  .q-choices button.bad{background:#6b1f22;border-color:#ff8a8a;opacity:.7;cursor:default}
+  .q-side{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .q-stats{display:flex;gap:14px;font-size:13px;color:var(--muted)}
+  .q-stats b{color:var(--text);font-size:16px;margin-inline-end:4px}
+  .neck.practice .cell{cursor:crosshair}
+  @media (hover:hover){ .neck.practice .cell:hover .note.hidden{opacity:.28;background:#fff;color:transparent;box-shadow:none} }
+  .note.pr-ok{opacity:1;box-shadow:0 0 0 3px #5fe39a,0 0 14px #5fe39a88}
+  .note.pr-bad{opacity:1;background:#d93b40;color:#fff;box-shadow:0 0 0 3px #ff9a9a;animation:shake .3s}
+  .note.pr-reveal{opacity:1;box-shadow:0 0 0 3px #ffd166,0 0 14px #ffd16688;animation:pulse .8s ease-in-out infinite alternate}
+  .note.q{opacity:1;background:#fff;color:#141a22;font-size:17px;box-shadow:0 0 0 4px #7cc4ff,0 0 18px #7cc4ffaa;animation:pulse .8s ease-in-out infinite alternate}
+  @keyframes pulse{to{transform:scale(1.14)}}
+  @keyframes shake{25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
   @media (prefers-reduced-motion:reduce){ *{transition:none!important} }
 </style>
 </head>
@@ -173,6 +226,11 @@
     <button id="soundBtn">🔊 הפעל צליל</button>
     <small>באייפון, אם עדיין שקט: כבו את מתג ההשתקה בצד המכשיר והגבירו את עוצמת המדיה.</small>
   </div>
+
+  <nav class="modes" id="modeTabs" role="tablist" aria-label="מצב">
+    <button role="tab" data-m="explore" class="on" aria-selected="true">צוואר וסולמות</button>
+    <button role="tab" data-m="practice" aria-selected="false">תרגול</button>
+  </nav>
 
   <section class="pedal" id="pedal" aria-label="בקרות">
     <i class="screw a"></i><i class="screw b"></i><i class="screw c"></i><i class="screw d"></i>
@@ -189,7 +247,7 @@
       </div>
     </div>
 
-    <div class="knobs">
+    <div class="knobs ex-only">
       <label class="knob"><span>סולם</span>
         <select id="scaleSel">
           <option value="none">ללא – כל התווים</option>
@@ -204,7 +262,24 @@
       <label class="knob"><span>צליל <small id="sfStatus"></small></span><select id="soundSel"></select></label>
     </div>
 
-    <div class="deck">
+    <div class="knobs pr-knobs pr-only">
+      <label class="knob"><span>תרגיל</span>
+        <select id="prType">
+          <option value="find">מצאו את התו</option>
+          <option value="findAll">מצאו את כל המקומות</option>
+          <option value="guess">איזה תו זה?</option>
+        </select>
+      </label>
+      <label class="knob"><span>תווים</span>
+        <select id="prPool"><option value="nat">טבעיים בלבד</option><option value="all">כל 12 התווים</option></select>
+      </label>
+      <label class="knob"><span>רמה</span>
+        <select id="prDiff"><option value="easy">קל</option><option value="hard">קשה</option></select>
+      </label>
+      <div class="knob"><span>מיתרים</span><div class="strsel" id="prStrings" role="group" aria-label="מיתרים לתרגול"></div></div>
+    </div>
+
+    <div class="deck ex-only">
       <div>
         <div class="tempo">
           <div class="row"><label for="bpm">קצב</label><output id="bpmVal">170</output></div>
@@ -213,6 +288,7 @@
         <div class="switches">
           <label class="sw-lbl"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
           <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
+          <label class="sw-lbl"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
           <label class="sw-lbl"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
           <div class="viewrow">
             <span>הצג</span>
@@ -232,13 +308,32 @@
     </div>
   </section>
 
-  <div class="scaleline" id="info"></div>
+  <div class="scaleline ex-only oct-hide" id="info"></div>
 
   <div class="filter-cap">
-    <span>הצג רק תווים מסוימים</span>
+    <span class="ex-only oct-hide">הצג רק תווים מסוימים</span>
     <button class="ghostbtn" id="rotBtn">סובב צוואר</button>
   </div>
-  <div class="filter" id="colorLegend"></div>
+  <div class="filter ex-only oct-hide" id="colorLegend"></div>
+
+  <div class="octpanel ex-only" id="octPanel" hidden>
+    <h3>תבניות אוקטבה<small>בחרו תו, או הקישו על מקום בצוואר</small></h3>
+    <div class="filter" id="octNotes"></div>
+    <div class="oct-rules" id="octRules"></div>
+  </div>
+
+  <section class="quiz pr-only" id="quiz" aria-live="polite">
+    <div class="q-main">
+      <div class="q-prompt" id="qPrompt"></div>
+      <div class="q-choices" id="qChoices"></div>
+      <div class="q-msg" id="qMsg"></div>
+    </div>
+    <div class="q-side">
+      <div class="q-stats" id="qStats"></div>
+      <button class="ghostbtn" id="qSkip">דלג</button>
+      <button class="ghostbtn" id="qReset">אפס ניקוד</button>
+    </div>
+  </section>
 
   <div class="fretrow">
     <span>הצג רק סריגים</span>
@@ -253,7 +348,7 @@
     <div class="neck" id="neck"></div>
   </div>
 
-  <div class="legend">
+  <div class="legend ex-only oct-hide">
     <span><i class="sw" style="background:#9aa;box-shadow:0 0 0 2px #fff"></i>טוניקה</span>
     <span><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
     <span><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
@@ -261,6 +356,7 @@
   </div>
 </div>
 
+<script src="theory.js"></script>
 <script>
 const OPEN = [40, 45, 50, 55, 59, 64];        // E2 A2 D3 G3 B3 E4 (MIDI)
 const FRETS = 22;
@@ -278,7 +374,7 @@ const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
 const state = { nota:'he', root:0, scale:'minor', box:0, view:'all', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, fretLo:0, fretHi:3, acc:'nat', spell:'sharp' };
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', fretLo:0, fretHi:3, acc:'nat', spell:'sharp' };
 
 const $ = id => document.getElementById(id);
 const neck = $('neck');
@@ -351,7 +447,8 @@ function fillRoots(){
 
 function build(){
   neck.innerHTML = '';
-  neck.className = 'neck ' + (state.vertical ? 'v' : 'h') + ($('above').checked ? ' above' : '');
+  neck.className = 'neck ' + (state.vertical ? 'v' : 'h') + ($('above').checked ? ' above' : '') + (state.mode === 'practice' ? ' practice' : '');
+  ov = null;
   if (state.vertical){
     neck.style.gridTemplateRows = `30px 46px repeat(${FRETS}, 44px)`;
     neck.style.gridTemplateColumns = '';
@@ -395,7 +492,7 @@ function build(){
       const n = document.createElement('div');
       n.className = 'note';
       c.appendChild(n);
-      c.addEventListener('click', () => { unlock(); pluck(OPEN[s] + f); flash(n, 350); });
+      c.addEventListener('click', () => onCellTap(s, f, n));
       neck.appendChild(c);
       cells[s][f] = n;
     }
@@ -477,6 +574,7 @@ function setFrets(lo, hi, scroll){
   state.fretLo = Math.max(0, Math.min(FRETS, lo));
   state.fretHi = Math.max(state.fretLo, Math.min(FRETS, hi));
   stopPlay(); render();
+  if (state.mode === 'practice') newExercise();
   if (scroll) cells[0][state.fretLo].parentElement.scrollIntoView({ block: state.vertical ? 'center' : 'nearest', inline:'start', behavior:'smooth' });
 }
 function tapFret(f){                       // tap a fret number: that fret only; tap a second one to widen the range
@@ -493,6 +591,7 @@ function fillFretSelects(){
 }
 
 function render(){
+  if (state.mode === 'practice'){ renderPractice(); return; }
   const ints = scaleInts();
   const scalePcs = ints ? ints.map(i => (state.root + i) % 12) : null;
   const box = (ints && state.box > 0) ? new Set(boxNotes(state.box).map(n => n.s + '-' + n.f)) : null;
@@ -518,13 +617,15 @@ function render(){
     } else {
       cls += state.view === 'all' ? ' other' : ' hidden';
     }
+    if (oct.on) cls = pc === oct.pc ? 'note full' : 'note hidden';
     const inRange = f >= state.fretLo && f <= state.fretHi;
-    if (!inRange || accHidden(pc)) cls = 'note hidden';
+    if (!inRange || (!oct.on && accHidden(pc))) cls = 'note hidden';
     el.parentElement.classList.toggle('out', !inRange);
     el.className = cls;
   }
   lbls.forEach((l, f) => l.classList.toggle('out', f < state.fretLo || f > state.fretHi));
   syncFretUi();
+  drawOverlay();
 
   $('boxSel').disabled = !ints;
   [...$('viewSeg').children].forEach(b => { b.disabled = !ints; b.classList.toggle('on', b.dataset.v === state.view); });
@@ -915,7 +1016,7 @@ $('notaSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   state.nota = b.dataset.n;
   [...$('notaSeg').children].forEach(x => x.classList.toggle('on', x === b));
-  fillRoots(); fillLegend(); render();
+  fillRoots(); fillLegend(); fillOct(); render(); if (state.mode === 'practice') relabelPractice();
 });
 $('rootSel').addEventListener('change', e => { state.root = +e.target.value; stopPlay(); render(); });
 $('scaleSel').addEventListener('change', e => {
@@ -957,6 +1058,239 @@ $('soundBtn').addEventListener('click', () => { unlock(); pluck(57); setTimeout(
 function applyAbove(){ $('neck').classList.toggle('above', $('above').checked); }
 $('above').addEventListener('change', applyAbove);
 $('rotBtn').addEventListener('click', () => { state.vertical = !state.vertical; build(); });
+
+
+/* ---------- Cell taps ---------- */
+function onCellTap(s, f, n){
+  unlock();
+  if (state.mode === 'practice'){ practiceTap(s, f); return; }
+  pluck(OPEN[s] + f); flash(n, 350);
+  if (oct.on){
+    const pc = (OPEN[s] + f) % 12;
+    if (pc !== oct.pc){ oct.pc = pc; fillOct(); render(); }
+  }
+}
+
+/* ---------- Octave patterns (rules and positions come from theory.js) ---------- */
+const RULE_COLORS = { '6-4':'#ff6b6b', '5-3':'#ffd166', '4-2':'#4dd4ac', '3-1':'#6aa9ff', '6-1':'#c084fc' };
+const oct = { on:false, pc:0, rules:new Set(Theory.OCTAVE_RULES.map(r => r.id)) };
+let ov = null;
+function fillOct(){
+  const N = $('octNotes'); N.innerHTML = '';
+  for (let pc = 0; pc < 12; pc++){
+    const b = document.createElement('button');
+    b.className = 'chip' + (pc === oct.pc ? ' on' : '');
+    b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
+    b.onclick = () => { unlock(); oct.pc = pc; pluck(OPEN[0] + ((pc - 4 + 12) % 12)); fillOct(); render(); };
+    N.appendChild(b);
+  }
+  const R = $('octRules'); R.innerHTML = '';
+  for (const r of Theory.OCTAVE_RULES){
+    const off = Theory.ruleOffset(r);
+    const b = document.createElement('button');
+    b.className = 'rule' + (oct.rules.has(r.id) ? '' : ' off');
+    b.setAttribute('aria-pressed', oct.rules.has(r.id));
+    const move = off === 0 ? 'אותו סריג, 2 אוקטבות' : `<bdi dir="ltr">+${off}</bdi> סריגים`;
+    b.innerHTML = `<i style="background:${RULE_COLORS[r.id]}"></i><b>מיתר ${r.from} ← מיתר ${r.to}</b><span>${move}</span>`;
+    b.onclick = () => { oct.rules.has(r.id) ? oct.rules.delete(r.id) : oct.rules.add(r.id); fillOct(); drawOverlay(); };
+    R.appendChild(b);
+  }
+}
+function setOct(on){
+  oct.on = on; $('octMode').checked = on;
+  document.body.classList.toggle('oct', on);
+  $('octPanel').hidden = !on;
+  if (on){
+    stopPlay();
+    if (state.fretHi - state.fretLo < 7) setFrets(0, 12);   // the patterns need room; 12 frets show one full cycle
+    fillOct();
+  }
+  render();
+}
+function drawOverlay(){
+  const NS = 'http://www.w3.org/2000/svg';
+  if (!ov || !neck.contains(ov)){ ov = document.createElementNS(NS, 'svg'); ov.setAttribute('class', 'ov'); neck.appendChild(ov); }
+  ov.innerHTML = '';
+  if (!oct.on || state.mode !== 'explore') return;
+  const nb = neck.getBoundingClientRect();
+  ov.setAttribute('width', nb.width); ov.setAttribute('height', nb.height);
+  const at = p => { const r = cells[p.s][p.f].getBoundingClientRect(); return [r.left - nb.left + r.width / 2, r.top - nb.top + r.height / 2]; };
+  const links = Theory.octaveLinks(oct.pc, [...oct.rules], { lo: state.fretLo, hi: state.fretHi });
+  let out = '';
+  for (const l of links){
+    const [x1, y1] = at(l.a), [x2, y2] = at(l.b);
+    out += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000a" stroke-width="8" stroke-linecap="round"/>` +
+           `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${RULE_COLORS[l.rule]}" stroke-width="4" stroke-linecap="round"/>`;
+  }
+  ov.innerHTML = out;
+}
+if (window.ResizeObserver) new ResizeObserver(() => { if (oct.on) drawOverlay(); }).observe(neck);
+
+/* ---------- Practice ---------- */
+const PR_KEY = 'guitarNeck.practice.v1';
+function loadStats(){
+  try { const d = JSON.parse(localStorage.getItem(PR_KEY)); if (d && typeof d.ok === 'number') return d; } catch (e) {}
+  return { ok:0, bad:0, streak:0, best:0, notes:{}, strings:{} };
+}
+const pr = { type:'find', pool:'nat', diff:'easy', strings:new Set([0,1,2,3,4,5]), ex:null,
+             marks:new Map(), found:new Set(), wrong:0, done:false, timer:null, stats:loadStats() };
+const maxWrong = () => pr.diff === 'easy' ? 2 : 3;
+const prCfg = () => ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0 });
+const tok = pc => `<span class="tok" style="background:${COLORS[pc]};color:${textColor(pc)}">${nm(pc)}</span>`;
+
+function saveStats(){ try { localStorage.setItem(PR_KEY, JSON.stringify(pr.stats)); } catch (e) {} }
+function record(ok){
+  const st = pr.stats, ex = pr.ex;
+  if (ok){ st.ok++; st.streak++; st.best = Math.max(st.best, st.streak); } else { st.bad++; st.streak = 0; }
+  const n = st.notes[ex.pc] = st.notes[ex.pc] || [0, 0]; n[ok ? 0 : 1]++;
+  const strs = ex.pos ? [ex.pos.s] : [...new Set(ex.targets.map(t => t.s))];
+  for (const s of strs){ const a = st.strings[6 - s] = st.strings[6 - s] || [0, 0]; a[ok ? 0 : 1]++; }
+  saveStats();
+}
+function fillStrings(){
+  const W = $('prStrings'); W.innerHTML = '';
+  for (let s = 0; s < 6; s++){
+    const b = document.createElement('button');
+    b.textContent = 6 - s; b.title = 'מיתר ' + (6 - s);
+    b.className = pr.strings.has(s) ? 'on' : '';
+    b.setAttribute('aria-pressed', pr.strings.has(s));
+    b.onclick = () => {
+      if (pr.strings.has(s)){ if (pr.strings.size > 1) pr.strings.delete(s); } else pr.strings.add(s);
+      fillStrings(); newExercise();
+    };
+    W.appendChild(b);
+  }
+}
+function newExercise(){
+  clearTimeout(pr.timer);
+  pr.marks.clear(); pr.found.clear(); pr.wrong = 0; pr.done = false;
+  pr.ex = Theory.makeExercise(pr.type, prCfg(), Math.random, pr.ex);
+  buildChoices(); renderQuiz(''); render();
+  if (pr.ex){
+    const p = pr.ex.pos || pr.ex.targets[0];
+    cells[p.s][p.f].parentElement.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
+  }
+}
+function buildChoices(){
+  const C = $('qChoices'); C.innerHTML = '';
+  if (!pr.ex || pr.ex.type !== 'guess') return;
+  for (const pc of pr.ex.choices){
+    const b = document.createElement('button');
+    b.dataset.pc = pc; b.textContent = nm(pc);
+    b.onclick = () => answerGuess(pc, b);
+    C.appendChild(b);
+  }
+}
+function relabelPractice(){
+  [...$('qChoices').children].forEach(b => b.textContent = nm(+b.dataset.pc));
+  renderQuiz($('qMsg').dataset.keep || '');
+}
+function renderQuiz(msg, kind){
+  const ex = pr.ex, P = $('qPrompt');
+  if (!ex) P.innerHTML = 'אין תווים מתאימים בסריגים ובמיתרים שנבחרו';
+  else if (ex.type === 'find') P.innerHTML = `איפה ${tok(ex.pc)}?<small>הקישו על מקום אחד</small>`;
+  else if (ex.type === 'findAll') P.innerHTML = `מצאו את כל ה־${tok(ex.pc)}<small>${pr.found.size} מתוך ${ex.targets.length}</small>`;
+  else P.innerHTML = 'איזה תו מסומן בצוואר?';
+  const M = $('qMsg');
+  M.innerHTML = msg || (ex && ex.type === 'guess' ? 'בחרו תשובה' : '');
+  M.dataset.keep = msg || '';
+  M.className = 'q-msg' + (kind ? ' ' + kind : '');
+  const st = pr.stats, tot = st.ok + st.bad;
+  $('qStats').innerHTML = `<span><b>${st.ok}</b>נכונות</span><span><b>${st.bad}</b>טעויות</span>` +
+    `<span><b>${tot ? Math.round(100 * st.ok / tot) : 0}%</b>דיוק</span><span><b>${st.streak}</b>רצף</span><span><b>${st.best}</b>שיא</span>`;
+}
+function finish(ok, delay, revealed){
+  if (pr.done) return;
+  pr.done = true; record(ok);
+  if (revealed) renderQuiz('הנה התשובה', 'bad');
+  else renderQuiz(ok ? 'נכון!' : 'נכון, אבל לא בניסיון הראשון', 'ok');
+  pr.timer = setTimeout(newExercise, delay);
+}
+function reveal(){
+  const ex = pr.ex;
+  if (ex.pos) pr.marks.set(Theory.key(ex.pos), 'reveal');
+  else for (const t of ex.targets){ const k = Theory.key(t); if (!pr.found.has(k)) pr.marks.set(k, 'reveal'); }
+}
+function wrongTap(s, f){
+  const k = s + '-' + f;
+  pr.wrong++;
+  pr.marks.set(k, 'bad');
+  setTimeout(() => { if (pr.marks.get(k) === 'bad'){ pr.marks.delete(k); render(); } }, 1100);
+  if (pr.wrong >= maxWrong()){ reveal(); finish(false, 2400, true); }
+  else renderQuiz(`זה ${nm((OPEN[s] + f) % 12)}. נסו שוב`, 'bad');
+}
+function practiceTap(s, f){
+  const ex = pr.ex;
+  pluck(OPEN[s] + f);
+  if (!ex || pr.done || ex.type === 'guess') return;
+  const pos = { s, f }, k = Theory.key(pos);
+  if (ex.type === 'find'){
+    if (Theory.checkFind(ex, pos)){ pr.marks.set(k, 'ok'); finish(pr.wrong === 0, 900); }
+    else wrongTap(s, f);
+  } else {
+    const r = Theory.checkFindAll(ex, pr.found, pos);
+    if (r.result === 'hit'){
+      pr.found.add(k); pr.marks.set(k, 'ok');
+      if (r.done) finish(pr.wrong === 0, 1100); else renderQuiz('יפה, עוד', 'ok');
+    } else if (r.result === 'miss') wrongTap(s, f);
+  }
+  render();
+}
+function answerGuess(pc, btn){
+  const ex = pr.ex;
+  if (!ex || pr.done || btn.disabled) return;
+  if (Theory.checkGuess(ex, pc)){
+    btn.classList.add('ok'); pr.marks.set(Theory.key(ex.pos), 'ok');
+    pluck(OPEN[ex.pos.s] + ex.pos.f);
+    finish(pr.wrong === 0, 1000);
+  } else {
+    pr.wrong++; btn.classList.add('bad'); btn.disabled = true;
+    if (pr.wrong >= maxWrong()){
+      [...$('qChoices').children].forEach(b => { if (+b.dataset.pc === ex.pc) b.classList.add('ok'); });
+      reveal(); finish(false, 2000, true);
+    } else renderQuiz('לא, נסו שוב', 'bad');
+  }
+  render();
+}
+function renderPractice(){
+  const ex = pr.ex;
+  for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
+    const el = cells[s][f], pc = (OPEN[s] + f) % 12, k = s + '-' + f;
+    const allowed = f >= state.fretLo && f <= state.fretHi && pr.strings.has(s);
+    el.parentElement.classList.toggle('out', !allowed);
+    el.textContent = nm(pc);
+    el.style.setProperty('--c', COLORS[pc]);
+    el.style.setProperty('--tc', textColor(pc));
+    const m = pr.marks.get(k);
+    let cls = 'note hidden';
+    if (m === 'ok') cls = 'note full pr-ok';
+    else if (m === 'bad') cls = 'note pr-bad';
+    else if (m === 'reveal') cls = 'note full pr-reveal';
+    else if (ex && ex.pos && ex.pos.s === s && ex.pos.f === f){ cls = 'note q'; el.textContent = '?'; }
+    el.className = cls;
+  }
+  lbls.forEach((l, f) => l.classList.toggle('out', f < state.fretLo || f > state.fretHi));
+  syncFretUi();
+  drawOverlay();
+}
+function setMode(m){
+  if (state.mode === m) return;
+  state.mode = m;
+  document.body.classList.toggle('practice', m === 'practice');
+  neck.classList.toggle('practice', m === 'practice');
+  [...$('modeTabs').children].forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+  stopPlay();
+  if (m === 'practice'){ if (oct.on) setOct(false); newExercise(); }
+  else { clearTimeout(pr.timer); render(); }
+}
+$('modeTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
+$('octMode').addEventListener('change', e => setOct(e.target.checked));
+$('prType').addEventListener('change', e => { pr.type = e.target.value; newExercise(); });
+$('prPool').addEventListener('change', e => { pr.pool = e.target.value; newExercise(); });
+$('prDiff').addEventListener('change', e => { pr.diff = e.target.value; newExercise(); });
+$('qSkip').addEventListener('click', () => newExercise());
+$('qReset').addEventListener('click', () => { pr.stats = { ok:0, bad:0, streak:0, best:0, notes:{}, strings:{} }; saveStats(); renderQuiz(''); });
+fillStrings();
 
 fillRoots();
 fillLegend();

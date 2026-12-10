@@ -1,0 +1,169 @@
+// Run: node --test
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const T = require('./theory.js');
+
+// Deterministic RNG for repeatable exercise tests
+function seeded(seed){ return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; }; }
+const NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const nameAt = (stringNo, f) => NAMES[T.pcAt(T.stringIndex(stringNo), f)];
+
+test('open strings are E A D G B E (strings 6 to 1)', () => {
+  assert.deepEqual([6, 5, 4, 3, 2, 1].map(n => nameAt(n, 0)), ['E','A','D','G','B','E']);
+});
+
+test('known fretted notes', () => {
+  assert.equal(nameAt(6, 1), 'F');
+  assert.equal(nameAt(6, 3), 'G');
+  assert.equal(nameAt(5, 3), 'C');
+  assert.equal(nameAt(2, 1), 'C');
+  assert.equal(nameAt(3, 2), 'A');
+  assert.equal(nameAt(1, 5), 'A');
+  assert.equal(nameAt(4, 7), 'A');
+});
+
+test('fret 12 repeats the open string one octave up', () => {
+  for (let s = 0; s < 6; s++){
+    assert.equal(T.pcAt(s, 12), T.pcAt(s, 0));
+    assert.equal(T.midiAt(s, 12) - T.midiAt(s, 0), 12);
+  }
+});
+
+test('positionsOf: every C in frets 0-3, open strings included when in range', () => {
+  const c = T.positionsOf(0, { lo:0, hi:3 }).map(p => T.stringNumber(p.s) + ':' + p.f).sort();
+  assert.deepEqual(c, ['2:1', '5:3']);
+  const e = T.positionsOf(4, { lo:0, hi:3 }).map(p => T.stringNumber(p.s) + ':' + p.f).sort();
+  assert.deepEqual(e, ['1:0', '4:2', '6:0']);
+  assert.deepEqual(T.positionsOf(4, { lo:1, hi:3 }).map(p => T.stringNumber(p.s) + ':' + p.f), ['4:2']);
+});
+
+test('positionsOf respects the selected strings', () => {
+  const only6 = T.positionsOf(7, { strings:[0], lo:0, hi:12 });
+  assert.deepEqual(only6, [{ s:0, f:3 }]);
+});
+
+test('enharmonic names resolve to the same pitch class', () => {
+  assert.equal(T.pcFromName('C#'), T.pcFromName('Db'));
+  assert.equal(T.pcFromName('C♯'), T.pcFromName('D♭'));
+  assert.equal(T.pcFromName('דו♯'), T.pcFromName('רה♭'));
+  assert.equal(T.pcFromName('Sol♯'), T.pcFromName('La♭'));
+  assert.equal(T.pcFromName('E#'), T.pcFromName('F'));
+  assert.equal(T.pcFromName('Cb'), T.pcFromName('B'));
+  assert.equal(T.pcFromName('Bb'), 10);
+  assert.equal(T.pcFromName('סול'), 7);
+  assert.equal(T.pcFromName('H'), null);
+});
+
+test('octave rule offsets match the table (+2, +2, +3, +3, 0)', () => {
+  const got = Object.fromEntries(T.OCTAVE_RULES.map(r => [r.id, T.ruleOffset(r)]));
+  assert.deepEqual(got, { '6-4':2, '5-3':2, '4-2':3, '3-1':3, '6-1':0 });
+});
+
+test('every octave link joins the same note exactly 1 or 2 octaves apart', () => {
+  for (let pc = 0; pc < 12; pc++){
+    const links = T.octaveLinks(pc, null, { lo:0, hi:22 });
+    assert.ok(links.length > 0);
+    for (const l of links){
+      const rule = T.OCTAVE_RULES.find(r => r.id === l.rule);
+      assert.equal(T.pcAt(l.a.s, l.a.f), pc);
+      assert.equal(T.pcAt(l.b.s, l.b.f), pc);
+      assert.ok(T.isOctave(l.a, l.b));
+      assert.equal(T.semitones(l.a, l.b), 12 * rule.octaves);
+      assert.equal(T.stringNumber(l.a.s), rule.from);
+      assert.equal(T.stringNumber(l.b.s), rule.to);
+    }
+  }
+});
+
+test('octave links for E: 6:0 -> 4:2 and 6:0 -> 1:0', () => {
+  const links = T.octaveLinks(4, null, { lo:0, hi:3 }).map(l => `${l.rule} ${T.stringNumber(l.a.s)}:${l.a.f}->${T.stringNumber(l.b.s)}:${l.b.f}`);
+  assert.ok(links.includes('6-4 6:0->4:2'));
+  assert.ok(links.includes('6-1 6:0->1:0'));
+  // both ends stay inside the range
+  assert.deepEqual(T.octaveLinks(4, ['6-4'], { lo:1, hi:3 }), []);
+});
+
+test('octaveLinks only returns the chosen rules', () => {
+  const ids = new Set(T.octaveLinks(9, ['4-2'], { lo:0, hi:22 }).map(l => l.rule));
+  assert.deepEqual([...ids], ['4-2']);
+});
+
+test('isOctave rejects unison and non-octaves', () => {
+  assert.equal(T.isOctave({ s:0, f:5 }, { s:1, f:0 }), false);   // same A, unison
+  assert.equal(T.isOctave({ s:0, f:0 }, { s:2, f:1 }), false);
+  assert.equal(T.isOctave({ s:0, f:0 }, { s:0, f:12 }), true);
+});
+
+test('find exercise: targets lie in the chosen strings/frets and validate taps', () => {
+  const rng = seeded(7);
+  for (let i = 0; i < 200; i++){
+    const cfg = { strings:[1, 2, 5], lo:2, hi:7, pool: i % 2 ? 'all' : 'nat' };
+    const ex = T.makeExercise('find', cfg, rng);
+    assert.ok(ex.targets.length > 0);
+    if (cfg.pool === 'nat') assert.ok(T.isNatural(ex.pc));
+    for (const t of ex.targets){
+      assert.ok(cfg.strings.includes(t.s) && t.f >= 2 && t.f <= 7);
+      assert.equal(T.pcAt(t.s, t.f), ex.pc);
+      assert.equal(T.checkFind(ex, t), true);
+    }
+    // same note on a string that is not selected does not count
+    const outside = T.positionsOf(ex.pc, { strings:[0, 3, 4], lo:2, hi:7 })[0];
+    if (outside) assert.equal(T.checkFind(ex, outside), false);
+  }
+});
+
+test('find exercise does not repeat the previous note', () => {
+  const rng = seeded(3);
+  let prev = null;
+  for (let i = 0; i < 100; i++){
+    const ex = T.makeExercise('find', { lo:0, hi:12 }, rng, prev);
+    if (prev) assert.notEqual(ex.pc, prev.pc);
+    prev = ex;
+  }
+});
+
+test('find-all: hits, repeats and misses; done after the last one', () => {
+  const ex = { type:'findAll', pc:4, targets: T.positionsOf(4, { lo:0, hi:3 }) };   // 3 E's incl. 2 open strings
+  const found = new Set();
+  assert.equal(T.checkFindAll(ex, found, { s:0, f:1 }).result, 'miss');
+  let r = T.checkFindAll(ex, found, { s:0, f:0 }); assert.deepEqual(r, { result:'hit', done:false }); found.add('0-0');
+  assert.equal(T.checkFindAll(ex, found, { s:0, f:0 }).result, 'again');
+  r = T.checkFindAll(ex, found, { s:2, f:2 }); assert.equal(r.done, false); found.add('2-2');
+  r = T.checkFindAll(ex, found, { s:5, f:0 }); assert.deepEqual(r, { result:'hit', done:true });
+});
+
+test('guess exercise: position in range, answer among choices, enharmonic answers accepted', () => {
+  const rng = seeded(11);
+  for (let i = 0; i < 200; i++){
+    const cfg = { strings:[0, 1, 2, 3, 4, 5], lo:0, hi:5, pool:'all', choices: i % 2 ? 4 : 0 };
+    const ex = T.makeExercise('guess', cfg, rng);
+    assert.equal(T.pcAt(ex.pos.s, ex.pos.f), ex.pc);
+    assert.ok(ex.pos.f >= 0 && ex.pos.f <= 5);
+    assert.ok(ex.choices.includes(ex.pc));
+    assert.equal(new Set(ex.choices).size, ex.choices.length);
+    assert.equal(ex.choices.length, cfg.choices || 12);
+    assert.equal(T.checkGuess(ex, ex.pc), true);
+    assert.equal(T.checkGuess(ex, ex.pc + 1), false);
+  }
+  const ex = { type:'guess', pc:1 };
+  assert.equal(T.checkGuess(ex, 'C#'), true);
+  assert.equal(T.checkGuess(ex, 'Db'), true);
+  assert.equal(T.checkGuess(ex, 'רה♭'), true);
+  assert.equal(T.checkGuess(ex, 'D'), false);
+});
+
+test('natural-only pool never asks for sharps/flats', () => {
+  const rng = seeded(5);
+  for (let i = 0; i < 200; i++){
+    const ex = T.makeExercise('guess', { lo:0, hi:12, pool:'nat', choices:4 }, rng);
+    assert.ok(T.isNatural(ex.pc));
+    assert.ok(ex.choices.every(T.isNatural));
+  }
+});
+
+test('no exercise when nothing fits the selection', () => {
+  // string 1 fret 1 is F only; in the natural pool F exists, so restrict to fret 1 on string 2 (C) with all pcs -> still fine
+  assert.ok(T.makeExercise('find', { strings:[5], lo:1, hi:1 }, Math.random));
+  // fret 1 on string 6 is F (natural); fret 2 on string 6 is F# -> natural pool has nothing there
+  assert.equal(T.makeExercise('find', { strings:[0], lo:2, hi:2, pool:'nat' }, Math.random), null);
+});
