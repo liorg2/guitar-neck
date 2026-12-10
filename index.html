@@ -1381,11 +1381,16 @@ function setMode(m){
   neck.classList.toggle('practice', m === 'practice');
   [...$('modeTabs').children].forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   stopPlay();
-  if (m === 'practice'){ if (oct.on) setOct(false); newExercise(); }
+  if (m === 'practice'){
+    if (state.exView){ state.chView = state.view; state.view = state.exView; state.exView = null; }
+    if (oct.on) setOct(false); newExercise();
+  }
   else {
     clearTimeout(pr.timer);
     if (m === 'chords' && oct.on) setOct(false);
-    if (m === 'chords' && state.view === 'box') state.view = 'scale';
+    // the chords tab has its own "show" choice, defaulting to chord tones only
+    if (m === 'chords'){ state.exView = state.view; state.view = state.chView || 'scale'; }
+    else if (state.exView){ state.chView = state.view; state.view = state.exView; state.exView = null; }
     if (m === 'chords') fillChordChips();
     fillBoxes(); render();
   }
