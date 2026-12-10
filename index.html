@@ -52,6 +52,7 @@
   .knob select{appearance:none;-webkit-appearance:none;width:100%;font-size:14px;font-weight:500;color:#f4ead6;
                background:#2b1d08 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M0 0l5 6 5-6z' fill='%23e7b23e'/%3E%3C/svg%3E") no-repeat left 12px center;
                border:0;border-radius:10px;padding:8px 10px 8px 26px;box-shadow:inset 0 2px 4px #0008;cursor:pointer}
+  .knob.dim{opacity:.5}
   .knob select:disabled{opacity:.45;cursor:not-allowed}
 
   .deck{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:center;margin-top:12px}
@@ -168,7 +169,10 @@
   .modes{display:flex;gap:4px;margin:0 0 10px;border-bottom:1px solid var(--line)}
   .modes button{border:0;background:transparent;color:var(--muted);font-size:15px;font-weight:500;padding:8px 14px 10px;cursor:pointer;border-bottom:3px solid transparent;margin-bottom:-1px}
   .modes button.on{color:var(--text);border-bottom-color:var(--enamel);font-weight:700}
-  .pr-only{display:none}
+  .pr-only,.ch-only{display:none}
+  body.chords .sc-only{display:none}
+  body.chords .knob.ch-only{display:flex}
+  body.chords span.ch-only{display:inline}
   body.practice .ex-only{display:none}
   body.practice .knobs.pr-only{display:grid}
   body.practice .quiz.pr-only{display:flex}
@@ -229,6 +233,7 @@
 
   <nav class="modes" id="modeTabs" role="tablist" aria-label="מצב">
     <button role="tab" data-m="explore" class="on" aria-selected="true">צוואר וסולמות</button>
+    <button role="tab" data-m="chords" aria-selected="false">אקורדים</button>
     <button role="tab" data-m="practice" aria-selected="false">תרגול</button>
   </nav>
 
@@ -248,29 +253,31 @@
     </div>
 
     <div class="knobs ex-only">
-      <label class="knob"><span>סולם</span>
+      <label class="knob sc-only"><span>סולם</span>
         <select id="scaleSel">
           <option value="none">ללא – כל התווים</option>
           <option value="major">מז׳ור – דו רה מי</option>
           <option value="minor" selected>פנטטוני מינור</option>
           <option value="majorPent">פנטטוני מז׳ור</option>
           <option value="blues">בלוז</option>
-          <optgroup label="אקורדים">
-            <option value="ch_maj">אקורד מז׳ור</option>
-            <option value="ch_min">אקורד מינור</option>
-            <option value="ch_7">אקורד 7</option>
-            <option value="ch_maj7">אקורד maj7</option>
-            <option value="ch_m7">אקורד m7</option>
-            <option value="ch_sus2">אקורד sus2</option>
-            <option value="ch_sus4">אקורד sus4</option>
-            <option value="ch_dim">אקורד מוקטן (dim)</option>
-            <option value="ch_aug">אקורד מוגדל (aug)</option>
-            <option value="ch_5">פאוור קורד (5)</option>
-          </optgroup>
+        </select>
+      </label>
+      <label class="knob ch-only"><span>אקורד</span>
+        <select id="chordSel">
+          <option value="ch_maj">מז׳ור</option>
+          <option value="ch_min">מינור</option>
+          <option value="ch_7">7</option>
+          <option value="ch_maj7">maj7</option>
+          <option value="ch_m7">m7</option>
+          <option value="ch_sus2">sus2</option>
+          <option value="ch_sus4">sus4</option>
+          <option value="ch_dim">מוקטן (dim)</option>
+          <option value="ch_aug">מוגדל (aug)</option>
+          <option value="ch_5">פאוור קורד (5)</option>
         </select>
       </label>
       <label class="knob"><span>טוניקה</span><select id="rootSel"></select></label>
-      <label class="knob"><span>מיקום</span><select id="boxSel"></select></label>
+      <label class="knob sc-only"><span>מיקום</span><select id="boxSel"></select></label>
       <label class="knob"><span>צליל <small id="sfStatus"></small></span><select id="soundSel"></select></label>
     </div>
 
@@ -298,16 +305,16 @@
           <input type="range" id="bpm" min="40" max="260" value="170">
         </div>
         <div class="switches">
-          <label class="sw-lbl"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
+          <label class="sw-lbl sc-only"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
           <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
-          <label class="sw-lbl"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
+          <label class="sw-lbl sc-only"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
           <label class="sw-lbl"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
           <div class="viewrow">
             <span>הצג</span>
             <div class="toggle sm" id="viewSeg" role="group" aria-label="אילו תווים להציג">
               <button data-v="all" class="on">הכל</button>
-              <button data-v="scale">רק הסולם</button>
-              <button data-v="box">רק התיבה</button>
+              <button data-v="scale"><span class="sc-only">רק הסולם</span><span class="ch-only">רק האקורד</span></button>
+              <button data-v="box" class="sc-only">רק התיבה</button>
             </div>
           </div>
         </div>
@@ -360,7 +367,7 @@
     <div class="neck" id="neck"></div>
   </div>
 
-  <div class="legend ex-only oct-hide">
+  <div class="legend ex-only oct-hide sc-only">
     <span><i class="sw" style="background:#9aa;box-shadow:0 0 0 2px #fff"></i>טוניקה</span>
     <span><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
     <span><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
@@ -391,14 +398,15 @@ const SCALES = {
   ch_aug:  { ints:[0,4,8],    chord:true, sym:'aug',  name:'מוגדל' },
   ch_5:    { ints:[0,7],      chord:true, sym:'5',    name:'פאוור (5)' }
 };
-const isChord = () => !!(SCALES[state.scale] && SCALES[state.scale].chord);
-const scaleInts = () => SCALES[state.scale] ? SCALES[state.scale].ints : null;
-const boxCount = () => { const sc = SCALES[state.scale]; return sc && !sc.chord ? (sc.base ? SCALES[sc.base].ints.length : sc.ints.length) : 0; };
+const cur = () => state.mode === 'chords' ? state.chord : state.scale;
+const isChord = () => state.mode === 'chords';
+const scaleInts = () => SCALES[cur()] ? SCALES[cur()].ints : null;
+const boxCount = () => { const sc = SCALES[cur()]; return sc && !sc.chord ? (sc.base ? SCALES[sc.base].ints.length : sc.ints.length) : 0; };
 const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
 const state = { nota:'he', root:0, scale:'minor', box:0, view:'all', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', fretLo:0, fretHi:3, acc:'nat', spell:'sharp' };
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp' };
 
 const $ = id => document.getElementById(id);
 const neck = $('neck');
@@ -546,7 +554,7 @@ function npsNotes(ints, nps, k){
 }
 
 function boxNotes(k){
-  const sc = SCALES[state.scale];
+  const sc = SCALES[cur()];
   if (!sc) return [];
   if (!sc.base) return npsNotes(sc.ints, sc.nps, k);
   // Blues: minor-pentatonic box plus the extra "blue" note(s) placed on the nearest string
@@ -656,7 +664,7 @@ function render(){
   [...$('viewSeg').children].forEach(b => { b.disabled = !ints; b.classList.toggle('on', b.dataset.v === state.view); });
   $('playBtn').disabled = !ints;
   if (ints){
-    const sc = SCALES[state.scale];
+    const sc = SCALES[cur()];
     const title = sc.chord ? `אקורד ${nm(state.root)} ${sc.name} <bdi dir="ltr">(${EN[state.root].replace('♯','#')}${sc.sym})</bdi>` : sc.name + ' ב' + nm(state.root);
     $('info').innerHTML = `<h2>${title}</h2>` + scalePcs.map(pc =>
       `<span class="tok${pc === state.root ? ' r' : ''}" style="background:${COLORS[pc]};color:${textColor(pc)}">${nm(pc)}</span>`).join('');
@@ -1007,7 +1015,7 @@ function scaleNotesInFrets(){              // every scale note on the neck, one 
 }
 function playScale(){
   if (scaleRun){ stopPlay(); return; }
-  if (!SCALES[state.scale]) return;
+  if (!SCALES[cur()]) return;
   let up;
   if (state.box > 0) up = boxNotes(state.box);
   else up = (fretsFull() && !isChord()) ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
@@ -1048,6 +1056,10 @@ $('rootSel').addEventListener('change', e => { state.root = +e.target.value; sto
 $('scaleSel').addEventListener('change', e => {
   state.scale = e.target.value;
   if (state.scale === 'major' && state.root === 9){ state.root = 0; fillRoots(); }  // דו מז׳ור = דו רה מי
+  fillBoxes(); stopPlay(); render();
+});
+$('chordSel').addEventListener('change', e => {
+  state.chord = e.target.value;
   fillBoxes(); stopPlay(); render();
 });
 $('octOnly').addEventListener('change', e => { state.octOnly = e.target.checked; stopPlay(); });
@@ -1303,11 +1315,17 @@ function setMode(m){
   if (state.mode === m) return;
   state.mode = m;
   document.body.classList.toggle('practice', m === 'practice');
+  document.body.classList.toggle('chords', m === 'chords');
   neck.classList.toggle('practice', m === 'practice');
   [...$('modeTabs').children].forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   stopPlay();
   if (m === 'practice'){ if (oct.on) setOct(false); newExercise(); }
-  else { clearTimeout(pr.timer); render(); }
+  else {
+    clearTimeout(pr.timer);
+    if (m === 'chords' && oct.on) setOct(false);
+    if (m === 'chords' && state.view === 'box') state.view = 'scale';
+    fillBoxes(); render();
+  }
 }
 $('modeTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 $('octMode').addEventListener('change', e => setOct(e.target.checked));
