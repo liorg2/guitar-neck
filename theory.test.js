@@ -167,3 +167,38 @@ test('no exercise when nothing fits the selection', () => {
   // fret 1 on string 6 is F (natural); fret 2 on string 6 is F# -> natural pool has nothing there
   assert.equal(T.makeExercise('find', { strings:[0], lo:2, hi:2, pool:'nat' }, Math.random), null);
 });
+
+// Chord shapes: tab string written low E -> high e, 'x' = muted
+const tab = v => v.frets.map(f => f == null ? 'x' : String(f)).join(' ');
+const shapes = (root, ints) => T.chordVoicings(root, ints).map(tab);
+
+test('C major shapes along the neck include the CAGED forms', () => {
+  const c = shapes(0, [0, 4, 7]);
+  for (const want of ['x 3 2 0 1 0', 'x 3 5 5 5 3', '8 7 5 5 5 8', '8 10 10 9 8 8', 'x x 10 12 13 12'])
+    assert.ok(c.includes(want), want + ' missing from ' + c.join(' | '));
+});
+
+test('open chords come first', () => {
+  assert.equal(shapes(7, [0, 4, 7])[0], '3 2 0 0 0 3');      // G
+  assert.equal(shapes(9, [0, 3, 7])[0], 'x 0 2 2 1 0');      // Am
+  assert.equal(shapes(4, [0, 3, 7])[0], '0 2 2 0 0 0');      // Em
+  assert.equal(shapes(2, [0, 4, 7])[0], 'x x 0 2 3 2');      // D
+  assert.equal(shapes(5, [0, 4, 7])[0], '1 3 3 2 1 1');      // F barre
+});
+
+test('every shape is a valid voicing of the chord', () => {
+  const chords = [[0,4,7],[0,3,7],[0,4,7,10],[0,4,7,11],[0,3,7,10],[0,5,7],[0,3,6],[0,7]];
+  for (let root = 0; root < 12; root++) for (const ints of chords){
+    const vs = T.chordVoicings(root, ints);
+    assert.ok(vs.length >= 2, `root ${root} ${ints}: only ${vs.length} shapes`);
+    const pcs = ints.map(i => (root + i) % 12);
+    for (const v of vs){
+      const played = v.frets.map((f, s) => f == null ? null : s).filter(s => s != null);
+      assert.equal(T.pcAt(played[0], v.frets[played[0]]), root % 12, 'root in bass');
+      for (const s of played) assert.ok(pcs.includes(T.pcAt(s, v.frets[s])), 'only chord tones');
+      assert.equal(played[played.length - 1] - played[0] + 1, played.length, 'contiguous strings');
+      assert.ok(v.hi - v.lo <= 3, 'fits in 4 frets');
+    }
+    for (let i = 1; i < vs.length; i++) assert.ok(vs[i].lo >= vs[i - 1].lo, 'sorted by position');
+  }
+});

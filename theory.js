@@ -132,7 +132,59 @@
     return pc === ex.pc;
   }
 
-  return { STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+  /* ---------- Chord shapes ---------- */
+  // Playable voicings of a chord along the neck. For each 4-fret window (the first one includes open strings) the best
+  // shape is chosen: one note per string, played strings contiguous, root in the bass, every chord tone present
+  // (the fifth may be dropped from 4-note chords), at most 4 fingers (a barre on the lowest fret counts as one).
+  // Returns [{ frets:[f or null per string index 0..5], lo, hi }] sorted by position.
+  function chordVoicings(root, ints, opts = {}){
+    const tuning = opts.tuning || STANDARD, maxF = opts.frets == null ? FRETS : opts.frets, span = opts.span || 3;
+    const pcs = ints.map(i => mod12(root + i));
+    const fifth = ints.includes(7) ? mod12(root + 7) : -1;
+    const required = pcs.filter(pc => !(pcs.length > 3 && pc === fifth));
+    const minStrings = Math.min(4, Math.max(3, pcs.length));
+    const score = v => {
+      const played = []; v.forEach((f, s) => { if (f != null) played.push(s); });
+      if (played.length < (pcs.length <= 2 ? 2 : 3)) return -Infinity;
+      if (played[played.length - 1] - played[0] + 1 !== played.length) return -Infinity;      // no muted string in between
+      if (mod12(tuning[played[0]] + v[played[0]]) !== mod12(root)) return -Infinity;           // root in the bass
+      const have = new Set(played.map(s => mod12(tuning[s] + v[s])));
+      if (!required.every(pc => have.has(pc))) return -Infinity;
+      const fretted = played.map(s => v[s]).filter(f => f > 0);
+      let fingers = 0, stretch = 0;
+      if (fretted.length){
+        const mn = Math.min(...fretted);
+        fingers = fretted.filter(f => f > mn).length + 1;
+        stretch = Math.max(...fretted) - mn;
+      }
+      if (fingers > 4) return -Infinity;
+      const oddOpen = v[played[0]] > 0 && v[played[0] + 1] === 0 ? 25 : 0;                  // fretted bass with an open string right above it
+      return -oddOpen + played.length * 10 + (played.length >= minStrings ? 5 : 0) + (played[played.length - 1] === tuning.length - 1 ? 3 : 0) - fingers - stretch;
+    };
+    const found = [];
+    for (let w = 0; w + span <= maxF; w++){
+      const lo = w === 0 ? 0 : w, hi = w + span;
+      const opt = tuning.map(o => { const a = [null]; for (let f = lo; f <= hi; f++) if (pcs.includes(mod12(o + f))) a.push(f); return a; });
+      let best = null, bestScore = -Infinity;
+      const cur = new Array(tuning.length);
+      (function rec(s){
+        if (s === tuning.length){ const sc = score(cur); if (sc > bestScore){ bestScore = sc; best = cur.slice(); } return; }
+        for (const f of opt[s]){ cur[s] = f; rec(s + 1); }
+      })(0);
+      if (best) found.push(best);
+    }
+    // drop duplicates and shapes contained in a fuller shape
+    const uniq = [];
+    for (const v of found) if (!uniq.some(u => u.join() === v.join())) uniq.push(v);
+    const contains = (big, small) => small.every((f, s) => f == null || big[s] === f);
+    const kept = uniq.filter(v => !uniq.some(u => u !== v && contains(u, v) && u.filter(f => f != null).length > v.filter(f => f != null).length));
+    return kept.map(v => {
+      const fr = v.filter(f => f != null && f > 0);
+      return { frets: v, lo: fr.length ? Math.min(...fr) : 0, hi: fr.length ? Math.max(...fr) : 0 };
+    }).sort((a, b) => a.lo - b.lo || a.hi - b.hi);
+  }
+
+  return { chordVoicings, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
            pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
            choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
 });

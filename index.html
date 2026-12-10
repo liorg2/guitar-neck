@@ -173,6 +173,14 @@
   body.chords .sc-only{display:none}
   body.chords .knob.ch-only{display:none}
   .chordpanel{display:none;margin-top:12px}
+  .posnav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 2px}
+  .posnav .arrows{display:flex;align-items:center;gap:6px}
+  .posbtn{width:44px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--stage2);color:var(--text);font-size:20px;font-weight:700;line-height:1;cursor:pointer}
+  .posbtn:hover:not(:disabled){border-color:var(--text)}
+  .posbtn:disabled{opacity:.3;cursor:default}
+  #posLbl{min-width:200px;text-align:center;font-weight:500;font-size:14px}
+  .note.mute{opacity:1;background:transparent;color:#ff8a8a;box-shadow:none;font-size:18px;font-weight:700}
+  body.chords.chshape .fretrow,body.chords.chshape .viewrow{display:none}
   body.chords .chordpanel{display:block}
   body.chords span.ch-only{display:inline}
   body.practice .ex-only{display:none}
@@ -334,6 +342,14 @@
     <div class="filter" id="chRoots"></div>
     <div class="filter-cap"><span>סוג אקורד</span></div>
     <div class="filter" id="chTypes"></div>
+    <div class="posnav">
+      <div class="arrows" dir="ltr">
+        <button class="posbtn" id="posPrev" aria-label="צורה נמוכה יותר בצוואר" title="צורה קודמת (מקש ←)">&lt;</button>
+        <span id="posLbl" dir="rtl"></span>
+        <button class="posbtn" id="posNext" aria-label="צורה גבוהה יותר בצוואר" title="צורה הבאה (מקש →)">&gt;</button>
+      </div>
+      <button class="chip" id="posAll">כל תווי האקורד על הצוואר</button>
+    </div>
   </div>
 
   <div class="scaleline ex-only oct-hide" id="info"></div>
@@ -415,7 +431,7 @@ const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
 const state = { nota:'he', root:0, scale:'minor', box:0, view:'all', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true };
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true, chPos:0, chAll:false };
 
 /* ---------- Saved choices (localStorage) ---------- */
 const PREF_KEY = 'guitarNeck.prefs.v1';
@@ -432,6 +448,7 @@ const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) |
   if (ok(P.sound, 'string')) state.sound = P.sound;
   if (Number.isInteger(P.bpm) && P.bpm >= 40 && P.bpm <= 260) state.bpm = P.bpm;
   if (ok(P.octOnly, 'boolean')) state.octOnly = P.octOnly;
+  if (ok(P.chAll, 'boolean')) state.chAll = P.chAll;
   if (ok(P.above, 'boolean')) state.above = P.above;
   if (ok(P.vertical, 'boolean')) state.vertical = P.vertical;
   if (['all','nat'].includes(P.acc)) state.acc = P.acc;
@@ -445,7 +462,7 @@ function savePrefs(){
     const inCh = state.mode === 'chords';
     const d = { nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
       view: inCh ? (state.exView || 'all') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
-      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, above:$('above').checked, vertical:state.vertical,
+      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, above:$('above').checked, vertical:state.vertical,
       acc:state.acc, fretLo:state.fretLo, fretHi:state.fretHi, filter:[...state.filter] };
     if (typeof oct !== 'undefined') Object.assign(d, { octPc:oct.pc, octRules:[...oct.rules] });
     if (typeof pr !== 'undefined') Object.assign(d, { prType:pr.type, prPool:pr.pool, prDiff:pr.diff, prStrings:[...pr.strings] });
@@ -671,6 +688,8 @@ function render(){
   savePrefs();
   if (state.mode === 'practice'){ renderPractice(); return; }
   const ints = scaleInts();
+  const shape = isChord() && !state.chAll ? curShape() : null;
+  document.body.classList.toggle('chshape', !!shape);
   const scalePcs = ints ? ints.map(i => (state.root + i) % 12) : null;
   const box = (ints && state.box > 0) ? new Set(boxNotes(state.box).map(n => n.s + '-' + n.f)) : null;
 
@@ -695,6 +714,14 @@ function render(){
     } else {
       cls += state.view === 'all' ? ' other' : ' hidden';
     }
+    if (shape){                               // chords tab, one shape: only its notes, × on muted strings
+      const vf = shape.frets[s];
+      el.parentElement.classList.remove('out');
+      if (vf === f) el.className = 'note full' + (pc === state.root ? ' root' : '');
+      else if (f === 0 && vf == null){ el.className = 'note mute'; el.textContent = '×'; }
+      else el.className = 'note hidden';
+      continue;
+    }
     if (oct.on) cls = pc === oct.pc ? 'note full' : 'note hidden';
     const inRange = f >= state.fretLo && f <= state.fretHi;
     const chordTone = isChord() && scalePcs.includes(pc);   // chord tones always show, even with the no-sharps filter
@@ -702,9 +729,10 @@ function render(){
     el.parentElement.classList.toggle('out', !inRange);
     el.className = cls;
   }
-  lbls.forEach((l, f) => l.classList.toggle('out', f < state.fretLo || f > state.fretHi));
+  lbls.forEach((l, f) => l.classList.toggle('out', shape ? f > 0 && (f < shape.lo || f > Math.max(shape.lo + 3, shape.hi)) : (f < state.fretLo || f > state.fretHi)));
   syncFretUi();
   drawOverlay();
+  if (isChord()) syncShapeUi(shape);
 
   $('boxSel').disabled = !ints;
   [...$('viewSeg').children].forEach(b => { b.disabled = !ints; b.classList.toggle('on', b.dataset.v === state.view); });
@@ -1083,13 +1111,53 @@ function chordVoicing(){
   }
   return v;
 }
+let shapeCache = { key:'', list:[] };
+function shapes(){
+  const k = state.root + ':' + state.chord;
+  if (shapeCache.key !== k) shapeCache = { key:k, list: Theory.chordVoicings(state.root, scaleInts()) };
+  return shapeCache.list;
+}
+function curShape(){
+  const L = shapes();
+  if (!L.length) return null;
+  state.chPos = Math.max(0, Math.min(L.length - 1, state.chPos));
+  return L[state.chPos];
+}
+function syncShapeUi(shape){
+  const L = shapes();
+  $('posAll').classList.toggle('on', state.chAll);
+  $('posPrev').disabled = state.chAll || state.chPos <= 0;
+  $('posNext').disabled = state.chAll || state.chPos >= L.length - 1;
+  if (state.chAll || !shape){ $('posLbl').textContent = L.length + ' צורות על הצוואר'; return; }
+  const where = shape.hi <= 3 && shape.frets.includes(0) ? 'פתוח' : `סריגים <bdi dir="ltr">${shape.lo}–${shape.hi}</bdi>`;
+  $('posLbl').innerHTML = `צורה ${state.chPos + 1} מתוך ${L.length}, ${where}`;
+}
+function goShape(i, play){
+  const L = shapes();
+  if (!L.length) return;
+  state.chAll = false;
+  state.chPos = Math.max(0, Math.min(L.length - 1, i));
+  render();
+  const v = L[state.chPos], s = v.frets.findIndex(f => f != null);
+  const mid = Math.round((v.lo + v.hi) / 2);
+  cells[s][mid].parentElement.scrollIntoView({ block:'nearest', inline:'center', behavior:'smooth' });
+  if (play){ unlock(); strumChord(); }
+}
+$('posPrev').addEventListener('click', () => goShape(state.chPos - 1, true));
+$('posNext').addEventListener('click', () => goShape(state.chPos + 1, true));
+$('posAll').addEventListener('click', () => { state.chAll = !state.chAll; render(); });
+document.addEventListener('keydown', e => {
+  if (state.mode !== 'chords' || state.chAll || /input|select|textarea/i.test(e.target.tagName)) return;
+  if (e.key === 'ArrowLeft'){ e.preventDefault(); goShape(state.chPos - 1, true); }
+  if (e.key === 'ArrowRight'){ e.preventDefault(); goShape(state.chPos + 1, true); }
+});
 function fillChordChips(){
   const R = $('chRoots'); R.innerHTML = '';
   for (let pc = 0; pc < 12; pc++){
     const b = document.createElement('button');
     b.className = 'chip' + (pc === state.root ? ' on' : '');
     b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nm(pc)}`;
-    b.onclick = () => { unlock(); state.root = pc; $('rootSel').value = pc; fillChordChips(); render(); strumChord(); };
+    b.onclick = () => { unlock(); state.root = pc; $('rootSel').value = pc; state.chPos = 0; fillChordChips(); goShape(0, true); };
     R.appendChild(b);
   }
   const T = $('chTypes'); T.innerHTML = '';
@@ -1097,13 +1165,14 @@ function fillChordChips(){
     const b = document.createElement('button');
     b.className = 'chip' + (o.value === state.chord ? ' on' : '');
     b.textContent = o.textContent;
-    b.onclick = () => { unlock(); state.chord = o.value; $('chordSel').value = o.value; fillChordChips(); render(); strumChord(); };
+    b.onclick = () => { unlock(); state.chord = o.value; $('chordSel').value = o.value; state.chPos = 0; fillChordChips(); goShape(0, true); };
     T.appendChild(b);
   }
 }
 function strumChord(){
   stopPlay();
-  const v = chordVoicing();
+  const sh = !state.chAll && curShape();
+  const v = sh ? sh.frets.map((f, s) => f == null ? null : { s, f, m: OPEN[s] + f }).filter(Boolean) : chordVoicing();
   if (!v.length){ $('fretHint').textContent = 'אין תווי אקורד בסריגים שנבחרו'; return; }
   audio();
   const t0 = ctx.currentTime + 0.03;
