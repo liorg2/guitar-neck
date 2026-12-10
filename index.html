@@ -255,6 +255,18 @@
           <option value="minor" selected>פנטטוני מינור</option>
           <option value="majorPent">פנטטוני מז׳ור</option>
           <option value="blues">בלוז</option>
+          <optgroup label="אקורדים">
+            <option value="ch_maj">אקורד מז׳ור</option>
+            <option value="ch_min">אקורד מינור</option>
+            <option value="ch_7">אקורד 7</option>
+            <option value="ch_maj7">אקורד maj7</option>
+            <option value="ch_m7">אקורד m7</option>
+            <option value="ch_sus2">אקורד sus2</option>
+            <option value="ch_sus4">אקורד sus4</option>
+            <option value="ch_dim">אקורד מוקטן (dim)</option>
+            <option value="ch_aug">אקורד מוגדל (aug)</option>
+            <option value="ch_5">פאוור קורד (5)</option>
+          </optgroup>
         </select>
       </label>
       <label class="knob"><span>טוניקה</span><select id="rootSel"></select></label>
@@ -366,10 +378,22 @@ const SCALES = {
   major:    { ints:[0,2,4,5,7,9,11], nps:3, name:'מז׳ור (דו רה מי)' },
   minor:    { ints:[0,3,5,7,10],     nps:2, name:'פנטטוני מינור' },
   majorPent:{ ints:[0,2,4,7,9],      nps:2, name:'פנטטוני מז׳ור' },
-  blues:    { ints:[0,3,5,6,7,10],   base:'minor', name:'בלוז' }
+  blues:    { ints:[0,3,5,6,7,10],   base:'minor', name:'בלוז' },
+  // Chords: same display as scales (chord tones lit, root ringed); no positions
+  ch_maj:  { ints:[0,4,7],    chord:true, sym:'',     name:'מז׳ור' },
+  ch_min:  { ints:[0,3,7],    chord:true, sym:'m',    name:'מינור' },
+  ch_7:    { ints:[0,4,7,10], chord:true, sym:'7',    name:'דומיננט 7' },
+  ch_maj7: { ints:[0,4,7,11], chord:true, sym:'maj7', name:'מז׳ור 7' },
+  ch_m7:   { ints:[0,3,7,10], chord:true, sym:'m7',   name:'מינור 7' },
+  ch_sus2: { ints:[0,2,7],    chord:true, sym:'sus2', name:'sus2' },
+  ch_sus4: { ints:[0,5,7],    chord:true, sym:'sus4', name:'sus4' },
+  ch_dim:  { ints:[0,3,6],    chord:true, sym:'dim',  name:'מוקטן' },
+  ch_aug:  { ints:[0,4,8],    chord:true, sym:'aug',  name:'מוגדל' },
+  ch_5:    { ints:[0,7],      chord:true, sym:'5',    name:'פאוור (5)' }
 };
+const isChord = () => !!(SCALES[state.scale] && SCALES[state.scale].chord);
 const scaleInts = () => SCALES[state.scale] ? SCALES[state.scale].ints : null;
-const boxCount = () => { const sc = SCALES[state.scale]; return sc ? (sc.base ? SCALES[sc.base].ints.length : sc.ints.length) : 0; };
+const boxCount = () => { const sc = SCALES[state.scale]; return sc && !sc.chord ? (sc.base ? SCALES[sc.base].ints.length : sc.ints.length) : 0; };
 const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
@@ -550,7 +574,7 @@ function boxNotes(k){
 
 function fillBoxes(){
   const sel = $('boxSel'), n = boxCount();
-  if (state.box > n) state.box = 1;
+  if (state.box > n) state.box = n ? 1 : 0;
   sel.innerHTML = '<option value="0">כל הצוואר</option>';
   for (let k = 1; k <= n; k++){
     const o = document.createElement('option');
@@ -619,7 +643,8 @@ function render(){
     }
     if (oct.on) cls = pc === oct.pc ? 'note full' : 'note hidden';
     const inRange = f >= state.fretLo && f <= state.fretHi;
-    if (!inRange || (!oct.on && accHidden(pc))) cls = 'note hidden';
+    const chordTone = isChord() && scalePcs.includes(pc);   // chord tones always show, even with the no-sharps filter
+    if (!inRange || (!oct.on && !chordTone && accHidden(pc))) cls = 'note hidden';
     el.parentElement.classList.toggle('out', !inRange);
     el.className = cls;
   }
@@ -631,7 +656,8 @@ function render(){
   [...$('viewSeg').children].forEach(b => { b.disabled = !ints; b.classList.toggle('on', b.dataset.v === state.view); });
   $('playBtn').disabled = !ints;
   if (ints){
-    const title = SCALES[state.scale].name + ' ב' + nm(state.root);
+    const sc = SCALES[state.scale];
+    const title = sc.chord ? `אקורד ${nm(state.root)} ${sc.name} <bdi dir="ltr">(${EN[state.root].replace('♯','#')}${sc.sym})</bdi>` : sc.name + ' ב' + nm(state.root);
     $('info').innerHTML = `<h2>${title}</h2>` + scalePcs.map(pc =>
       `<span class="tok${pc === state.root ? ' r' : ''}" style="background:${COLORS[pc]};color:${textColor(pc)}">${nm(pc)}</span>`).join('');
   } else {
@@ -984,8 +1010,8 @@ function playScale(){
   if (!SCALES[state.scale]) return;
   let up;
   if (state.box > 0) up = boxNotes(state.box);
-  else up = fretsFull() ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
-  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && !accHidden(n.m % 12));
+  else up = (fretsFull() && !isChord()) ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
+  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && (isChord() || !accHidden(n.m % 12)));
   const r0 = up.findIndex(n => n.m % 12 === state.root);   // start on the tonic (e.g. C), not on the lowest scale note
   if (r0 > 0) up = up.slice(r0);
   if (state.octOnly){
