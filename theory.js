@@ -264,7 +264,28 @@
     return null;
   }
 
-  return { parseChordName, CHORD_SYMS, chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+  /* ---------- Triads on three adjacent strings ---------- */
+  // Every way to play a triad (root/third/fifth once each) on the given strings within a 4-fret span.
+  function triadVoicings(root, ints, strings, maxFret = 12, tuning = STANDARD){
+    const pcs = ints.slice(0, 3).map(i => mod12(root + i)), out = [];
+    const [a, b, c] = strings;
+    for (let fa = 0; fa <= maxFret; fa++){
+      const pa = pcAt(a, fa, tuning); if (!pcs.includes(pa)) continue;
+      for (let fb = Math.max(0, fa - 3); fb <= Math.min(maxFret, fa + 3); fb++){
+        const pb = pcAt(b, fb, tuning); if (!pcs.includes(pb) || pb === pa) continue;
+        for (let fc = Math.max(0, Math.max(fa, fb) - 3); fc <= Math.min(maxFret, Math.min(fa, fb) + 3); fc++){
+          const pc = pcAt(c, fc, tuning); if (!pcs.includes(pc) || pc === pa || pc === pb) continue;
+          const fr = [fa, fb, fc];
+          if (Math.max(...fr) - Math.min(...fr) > 3) continue;
+          const frets = [null, null, null, null, null, null]; frets[a] = fa; frets[b] = fb; frets[c] = fc;
+          out.push({ frets, bass: pa, lo: Math.min(...fr), hi: Math.max(...fr) });
+        }
+      }
+    }
+    return out.sort((x, y) => x.lo - y.lo);
+  }
+
+  return { triadVoicings, parseChordName, CHORD_SYMS, chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
            pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
            choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
 });

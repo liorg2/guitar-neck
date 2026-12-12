@@ -283,3 +283,14 @@ test('chord names are parsed from text', () => {
   assert.equal(P('H7'), null);
   assert.equal(P('C/E'), null);
 });
+
+test('triads on three strings: each chord tone once, three inversions up the neck', () => {
+  const v = T.triadVoicings(0, [0, 4, 7], [3, 4, 5], 12);          // C major on strings 3-2-1
+  assert.ok(v.length >= 3);
+  for (const x of v){
+    const pcs = [3, 4, 5].map(s => T.pcAt(s, x.frets[s])).sort((a, b) => a - b);
+    assert.deepEqual(pcs, [0, 4, 7]);
+    assert.ok(x.hi - x.lo <= 3);
+  }
+  assert.deepEqual(new Set(v.map(x => x.bass)), new Set([0, 4, 7]));  // root position + both inversions
+});

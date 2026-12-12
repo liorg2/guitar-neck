@@ -300,6 +300,7 @@
   .q-timer.low{color:#ff8a8a}
   .startbtn{border:0;border-radius:12px;padding:10px 20px;background:var(--enamel);color:var(--ink);font-size:16px;font-weight:700;cursor:pointer}
   #qHeat[aria-pressed="true"]{border-color:var(--text);background:#ffffff14}
+  .note.blind{opacity:1;background:#e7b23e;color:transparent;box-shadow:0 0 0 3px #e7b23e55}
   .note.pr-start{opacity:1;box-shadow:0 0 0 3px #fff,0 0 16px #ffffff88}
   @media (hover:hover){ .neck.practice .cell:hover .note.hidden{opacity:.28;background:#fff;color:transparent;box-shadow:none} }
   .note.pr-ok{opacity:1;box-shadow:0 0 0 3px #5fe39a,0 0 14px #5fe39a88}
@@ -396,6 +397,10 @@
           <option value="guess">איזה תו זה?</option>
           <option value="octave">השלימו את האוקטבה</option>
           <option value="interval">מרווחים</option>
+          <option value="chordGuess">איזה אקורד זה?</option>
+          <option value="triadGuess">איזו טריאדה זו?</option>
+          <option value="earChord">שמיעה: איזה אקורד?</option>
+          <option value="earInterval">שמיעה: איזה מרווח?</option>
         </select>
       </label>
       <label class="knob"><span>תווים</span>
@@ -807,7 +812,28 @@
     return null;
   }
 
-  return { parseChordName, CHORD_SYMS, chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+  /* ---------- Triads on three adjacent strings ---------- */
+  // Every way to play a triad (root/third/fifth once each) on the given strings within a 4-fret span.
+  function triadVoicings(root, ints, strings, maxFret = 12, tuning = STANDARD){
+    const pcs = ints.slice(0, 3).map(i => mod12(root + i)), out = [];
+    const [a, b, c] = strings;
+    for (let fa = 0; fa <= maxFret; fa++){
+      const pa = pcAt(a, fa, tuning); if (!pcs.includes(pa)) continue;
+      for (let fb = Math.max(0, fa - 3); fb <= Math.min(maxFret, fa + 3); fb++){
+        const pb = pcAt(b, fb, tuning); if (!pcs.includes(pb) || pb === pa) continue;
+        for (let fc = Math.max(0, Math.max(fa, fb) - 3); fc <= Math.min(maxFret, Math.min(fa, fb) + 3); fc++){
+          const pc = pcAt(c, fc, tuning); if (!pcs.includes(pc) || pc === pa || pc === pb) continue;
+          const fr = [fa, fb, fc];
+          if (Math.max(...fr) - Math.min(...fr) > 3) continue;
+          const frets = [null, null, null, null, null, null]; frets[a] = fa; frets[b] = fb; frets[c] = fc;
+          out.push({ frets, bass: pa, lo: Math.min(...fr), hi: Math.max(...fr) });
+        }
+      }
+    }
+    return out.sort((x, y) => x.lo - y.lo);
+  }
+
+  return { triadVoicings, parseChordName, CHORD_SYMS, chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
            pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
            choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
 });
@@ -1826,7 +1852,7 @@ function loadStats(){
 }
 const pr = { type:'find', pool:'nat', diff:'easy', smart:true, timed:0, heat:false, strings:new Set([0,1,2,3,4,5]), ex:null,
              marks:new Map(), found:new Set(), wrong:0, done:false, timer:null, t0:0, run:null, tick:null, stats:loadStats() };
-if (['find','findAll','guess','octave','interval'].includes(PREFS.prType)) pr.type = PREFS.prType;
+if (['find','findAll','guess','octave','interval','chordGuess','triadGuess','earChord','earInterval'].includes(PREFS.prType)) pr.type = PREFS.prType;
 if (['nat','all'].includes(PREFS.prPool)) pr.pool = PREFS.prPool;
 if (['easy','hard'].includes(PREFS.prDiff)) pr.diff = PREFS.prDiff;
 if (typeof PREFS.prSmart === 'boolean') pr.smart = PREFS.prSmart;
@@ -1880,17 +1906,27 @@ function newExercise(){
   }
   pr.marks.clear(); pr.found.clear(); pr.wrong = 0; pr.done = false;
   const exType = pr.session ? nextSessionQuestion() : pr.type;
-  pr.ex = Theory.makeExercise(exType, prCfg(), Math.random, pr.ex && pr.ex.type === exType ? pr.ex : null);
+  pr.ex = makeEx(exType, prCfg(), pr.ex);
   pr.t0 = performance.now();
   buildChoices(); renderQuiz(''); render();
   if (pr.ex){
-    const p = pr.ex.pos || pr.ex.targets[0];
+    const p = pr.ex.pos || pr.ex.targets[0] || { s:0, f:0 };
     cells[p.s][p.f].parentElement.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
     if (pr.ex.pos && pr.ex.type !== 'guess') pluck(OPEN[p.s] + p.f);   // hear the starting note
+    if (pr.ex.opts) playEx(pr.ex);
   }
 }
 function buildChoices(){
   const C = $('qChoices'); C.innerHTML = '';
+  if (pr.ex && pr.ex.opts){
+    for (const o of pr.ex.opts){
+      const b = document.createElement('button');
+      b.dataset.id = o.id; b.innerHTML = o.html;
+      b.onclick = () => answerOpt(o.id, b);
+      C.appendChild(b);
+    }
+    return;
+  }
   if (!pr.ex || pr.ex.type !== 'guess') return;
   for (const pc of pr.ex.choices){
     const b = document.createElement('button');
@@ -1900,7 +1936,8 @@ function buildChoices(){
   }
 }
 function relabelPractice(){
-  [...$('qChoices').children].forEach(b => b.innerHTML = nmH(+b.dataset.pc));
+  if (pr.ex && pr.ex.opts) buildChoices();
+  else [...$('qChoices').children].forEach(b => b.innerHTML = nmH(+b.dataset.pc));
   renderQuiz($('qMsg').dataset.keep || '');
 }
 function renderQuiz(msg, kind){
@@ -1911,9 +1948,14 @@ function renderQuiz(msg, kind){
   else if (ex.type === 'octave') P.innerHTML = `האוקטבה של ${tok(ex.pc)} על מיתר ${6 - ex.string}<small>התו המסומן בלבן הוא נקודת ההתחלה</small>`;
   else if (ex.type === 'interval') P.innerHTML = `${ex.name} מעל ${tok(Theory.pcAt(ex.pos.s, ex.pos.f))}` +
     `<small>${pr.diff === 'easy' ? `<bdi dir="ltr">+${ex.semi}</bdi> חצאי טונים, ` : ''}<bdi dir="ltr">${ex.sym}</bdi></small>`;
+  else if (ex.type === 'chordGuess') P.innerHTML = 'איזה אקורד מוצג בצוואר?';
+  else if (ex.type === 'triadGuess') P.innerHTML = 'איזו טריאדה מוצגת?<small>שלושה תווים על שלושה מיתרים</small>';
+  else if (ex.type === 'earChord') P.innerHTML = 'איזה אקורד שמעתם? <button class="ghostbtn" id="qReplay">▶ שוב</button>';
+  else if (ex.type === 'earInterval') P.innerHTML = 'איזה מרווח שמעתם? <button class="ghostbtn" id="qReplay">▶ שוב</button>';
   else P.innerHTML = 'איזה תו מסומן בצוואר?';
+  if ($('qReplay')) $('qReplay').onclick = () => playEx(pr.ex);
   const M = $('qMsg');
-  M.innerHTML = msg || (pr.heat ? 'מפת חוזק: ירוק = חזק, אדום = חלש, בלי צבע = עוד לא תורגל' : ex && ex.type === 'guess' ? 'בחרו תשובה' : '');
+  M.innerHTML = msg || (pr.heat ? 'מפת חוזק: ירוק = חזק, אדום = חלש, בלי צבע = עוד לא תורגל' : ex && (ex.type === 'guess' || ex.opts) ? 'בחרו תשובה' : '');
   M.dataset.keep = msg || '';
   M.className = 'q-msg' + (kind ? ' ' + kind : '');
   const st = pr.stats, tot = st.ok + st.bad;
@@ -1953,7 +1995,7 @@ function wrongTap(s, f){
 function practiceTap(s, f){
   const ex = pr.ex;
   pluck(OPEN[s] + f);
-  if (!ex || pr.done || ex.type === 'guess') return;
+  if (!ex || pr.done || ex.type === 'guess' || ex.opts) return;
   if (pr.timed && !pr.run && state.mode === 'practice') startRun();
   const pos = { s, f }, k = Theory.key(pos);
   if (ex.pos && ex.pos.s === s && ex.pos.f === f) return;        // the starting note itself
@@ -2029,6 +2071,7 @@ function renderPractice(){
     else if (m === 'bad') cls = 'note pr-bad';
     else if (m === 'reveal') cls = 'note full pr-reveal';
     else if (m === 'demo') cls = 'note full';
+    else if (!m && ex && ex.notes && ex.type !== 'earChord' && ex.notes.some(n => n.s === s && n.f === f)){ cls = 'note full blind'; el.textContent = ''; }
     else if (ex && ex.pos && ex.pos.s === s && ex.pos.f === f){
       if (ex.type === 'guess'){ cls = 'note q'; el.textContent = '?'; }
       else cls = 'note full pr-start';
@@ -2192,6 +2235,87 @@ $('progSave').addEventListener('click', () => {
   $('progName').value = ''; savePG(); fillProg();
 });
 
+/* ---------- Extra exercise types: name a chord shape, name a triad, and ear training ---------- */
+const QUAL_KEYS = ['ch_maj', 'ch_min', 'ch_7', 'ch_m7', 'ch_maj7'];
+const optChord = (r, k) => ({ id: r + ':' + k, html: chLabel(r, k) });
+const optQual = k => ({ id: k, html: SCALES[k].name });
+function pickN(arr, n, rng = Math.random){ const a = arr.slice(); for (let i = a.length - 1; i > 0; i--){ const j = Math.floor(rng() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a.slice(0, n); }
+const toNotes = frets => frets.map((f, s) => f == null ? null : { s, f, m: OPEN[s] + f }).filter(Boolean);
+function chordOptions(r, k, pool){
+  const others = pickN(pool.filter(([a, b]) => !(a === r && b === k)), 3);
+  return pickN([[r, k], ...others], 4).map(([a, b]) => optChord(a, b));
+}
+const CUSTOM_EX = {
+  chordGuess(c, prev){
+    const pool = c.chords || QUICK;
+    for (let tries = 0; tries < 20; tries++){
+      const [r, k] = pool[Math.floor(Math.random() * pool.length)];
+      if (prev && prev.answer === r + ':' + k && pool.length > 1) continue;
+      const shapes = Theory.chordVoicings(r, SCALES[k].ints).filter(v => v.hi <= c.hi && v.lo >= c.lo);
+      if (!shapes.length) continue;
+      const notes = toNotes(shapes[Math.floor(Math.random() * Math.min(shapes.length, c.shapes || 3))].frets);
+      return { type:'chordGuess', pc:r, answer: r + ':' + k, notes, targets: notes, opts: chordOptions(r, k, pool) };
+    }
+    return null;
+  },
+  triadGuess(c, prev){
+    const sets = c.sets || [[3, 4, 5], [2, 3, 4], [1, 2, 3], [0, 1, 2]], quals = c.quals || ['ch_maj', 'ch_min'];
+    for (let tries = 0; tries < 20; tries++){
+      const r = Math.floor(Math.random() * 12), k = quals[Math.floor(Math.random() * quals.length)];
+      const set = sets[Math.floor(Math.random() * sets.length)];
+      const vs = Theory.triadVoicings(r, SCALES[k].ints, set, c.hi);
+      if (!vs.length) continue;
+      const notes = toNotes(vs[Math.floor(Math.random() * vs.length)].frets);
+      const pool = []; for (let x = 0; x < 12; x++) for (const q of quals) pool.push([x, q]);
+      const near = pool.filter(([x]) => x === r || Math.abs(x - r) <= 2 || Math.abs(x - r) >= 10);   // close names make it a real question
+      return { type:'triadGuess', pc:r, answer: r + ':' + k, notes, targets: notes, opts: chordOptions(r, k, near) };
+    }
+    return null;
+  },
+  earChord(c){
+    const quals = c.quals || ['ch_maj', 'ch_min'];
+    const r = Math.floor(Math.random() * 12), k = quals[Math.floor(Math.random() * quals.length)];
+    const v = Theory.chordVoicings(r, SCALES[k].ints)[0];
+    const notes = toNotes(v.frets);
+    return { type:'earChord', pc:r, answer:k, notes, targets: notes, opts: quals.map(optQual) };
+  },
+  earInterval(c){
+    const semis = c.intervals || Theory.EASY_INTERVALS;
+    const semi = semis[Math.floor(Math.random() * semis.length)], m1 = 45 + Math.floor(Math.random() * 15);
+    return { type:'earInterval', pc: m1 % 12, answer: String(semi), m1, m2: m1 + semi, targets: [],
+             opts: semis.map(x => ({ id: String(x), html: Theory.INTERVALS.find(i => i.semi === x).he })) };
+  },
+};
+function makeEx(type, cfg, prev){
+  if (CUSTOM_EX[type]) return CUSTOM_EX[type](Object.assign(Theory.normCfg(cfg), cfg), prev && prev.type === type ? prev : null);
+  return Theory.makeExercise(type, cfg, Math.random, prev && prev.type === type ? prev : null);
+}
+function playEx(ex){
+  if (!ex) return;
+  unlock(); audio();
+  const t0 = ctx.currentTime + 0.05;
+  if (ex.type === 'earInterval'){ pluck(ex.m1, 1.2, t0); pluck(ex.m2, 1.4, t0 + 0.7); return; }
+  if (ex.notes) ex.notes.forEach((n, i) => pluck(n.m, 2.2, t0 + i * 0.035));
+}
+function answerOpt(id, btn){
+  const ex = pr.ex;
+  if (!ex || pr.done || btn.disabled) return;
+  if (id === ex.answer){
+    btn.classList.add('ok');
+    (ex.notes || []).forEach(n => pr.marks.set(n.s + '-' + n.f, 'ok'));
+    playEx(ex);
+    finish(pr.wrong === 0, 1300);
+  } else {
+    pr.wrong++; btn.classList.add('bad'); btn.disabled = true;
+    if (pr.wrong >= maxWrong()){
+      [...$('qChoices').children].forEach(b => { if (b.dataset.id === ex.answer) b.classList.add('ok'); });
+      (ex.notes || []).forEach(n => pr.marks.set(n.s + '-' + n.f, 'reveal'));
+      playEx(ex); finish(false, 2200, true);
+    } else renderQuiz('לא, נסו שוב', 'bad');
+  }
+  render();
+}
+
 /* ---------- Learn: lessons, daily mixed review, spaced repetition ---------- */
 const LN_KEY = 'guitarNeck.learn.v1';
 const DAY = 86400000, STEPS = [1, 3, 7, 14, 30];       // review gaps in days
@@ -2244,8 +2368,30 @@ const LESSONS = [
     text: () => `<p>סולם מז׳ור בנוי מהצעדים טון, טון, חצי, טון, טון, טון, חצי. דו מז׳ור הוא בדיוק שבעת התווים הטבעיים.</p>
       <p>בסריגים 7–10 יש תיבה שלמה של דו מז׳ור, עם השורש ${nH(0)} בסריג 8 על מיתרים 6 ו־1. לה מינור טבעי משתמש באותם תווים בדיוק, רק מתחיל מ־${nH(9)}: זה "המינור המקביל".</p>`,
     demo: () => { const m = []; for (const s of ALL6) for (let f = 7; f <= 10; f++){ const pc = Theory.pcAt(s, f); if (Theory.isNatural(pc)) m.push([s, f, pc === 0 ? 'reveal' : 'demo']); } return m; } },
+  { id:'l8', title:'אקורדים: פתוחים, בארה ו־CAGED', short:'לזהות אקורד לפי הצורה שלו, גם כשהיא זזה בצוואר',
+    cfg:{ strings:ALL6, lo:0, hi:12, shapes:3, chords:[[0,'ch_maj'],[9,'ch_maj'],[7,'ch_maj'],[4,'ch_maj'],[2,'ch_maj'],[5,'ch_maj'],[9,'ch_min'],[4,'ch_min'],[2,'ch_min'],[11,'ch_min']] },
+    types:['chordGuess'], maxAvg:7,
+    text: () => `<p>חמש הצורות הפתוחות C, A, G, E, D הן הבסיס. כשמזיזים צורה במעלה הצוואר (עם בארה במקום המיתרים הפתוחים) היא נשארת אותו סוג אקורד, ורק השורש זז.</p>
+      <p>הדרך לזהות: מוצאים את התו הנמוך (השורש), ובודקים איזו צורה בנויה סביבו. צורת E ו־A הן הבארות הנפוצות: שורש על מיתר 6 או על מיתר 5.</p>
+      <p>בהדגמה: ${nH(0)} מז׳ור פתוח, ובצהוב אותו ${nH(0)} מז׳ור בצורת A בסריג 3. בתרגול מוצגת צורה בלי שמות התווים, ובוחרים את שם האקורד.</p>`,
+    demo: () => { const v = Theory.chordVoicings(0, [0, 4, 7]); const m = []; v[0].frets.forEach((f, s) => f != null && m.push([s, f, 'demo'])); v[1].frets.forEach((f, s) => f != null && m.push([s, f, 'reveal'])); return m; } },
+  { id:'l9', title:'טריאדות והיפוכים', short:'אקורד של שלושה תווים על שלושה מיתרים, בכל מקום בצוואר',
+    cfg:{ strings:ALL6, lo:0, hi:12, sets:[[3, 4, 5], [2, 3, 4]], quals:['ch_maj', 'ch_min'] }, types:['triadGuess'], maxAvg:7,
+    text: () => `<p>טריאדה היא שלושה תווים: שורש, טרצה וקווינטה. על שלושה מיתרים סמוכים יש לה שלוש צורות (היפוכים), לפי איזה תו נמצא למטה.</p>
+      <p>שלוש הצורות מטפסות זו אחרי זו במעלה הצוואר. בהדגמה: ${nH(0)} מז׳ור על מיתרים 3–2–1 בשלוש הצורות. בתרגול: מיתרים 1–3 ו־2–4, מז׳ור ומינור.</p>`,
+    demo: () => { const m = []; Theory.triadVoicings(0, [0, 4, 7], [3, 4, 5], 12).forEach((v, i) => v.frets.forEach((f, s) => f != null && m.push([s, f, i === 1 ? 'reveal' : 'demo']))); return m; } },
+  { id:'l10', title:'שמיעה: אקורדים ומרווחים', short:'מז׳ור או מינור? איזה מרווח? רק לפי הצליל',
+    cfg:{ strings:ALL6, lo:0, hi:12, quals:['ch_maj', 'ch_min'], intervals:[3, 4, 5, 7, 12] }, types:['earChord', 'earInterval'], maxAvg:8,
+    text: () => `<p>אקורד מז׳ור נשמע בהיר ויציב, מינור נשמע כהה ועצוב יותר. ההבדל הוא תו אחד: הטרצה.</p>
+      <p>מרווחים: אוקטבה נשמעת כמו "אותו תו, גבוה יותר", קווינטה פתוחה וחזקה, קוורטה נשמעת כמו הזמנה להמשך, וטרצות הן הצבע של מז׳ור (גדולה) ומינור (קטנה).</p>
+      <p>"הראו שוב" מנגן ${nH(0)} מז׳ור ואחריו ${nH(0)} מינור. בתרגול שומעים, ואפשר ללחוץ "▶ שוב".</p>`,
+    demo: () => [], play: () => {
+      unlock(); audio(); const t0 = ctx.currentTime + 0.05;
+      toNotes(Theory.chordVoicings(0, [0, 4, 7])[0].frets).forEach((n, i) => pluck(n.m, 2, t0 + i * 0.035));
+      toNotes(Theory.chordVoicings(0, [0, 3, 7])[0].frets).forEach((n, i) => pluck(n.m, 2, t0 + 1.6 + i * 0.035));
+    } },
 ];
-const SOON = ['אקורדים: פתוחים, בארה ו־CAGED', 'טריאדות והיפוכים', 'תווי אקורד ושמיעה'];
+const SOON = [];
 const LESSON_Q = 12, passNeed = () => Math.ceil(LESSON_Q * 0.9);
 
 function loadLearn(){
@@ -2341,8 +2487,9 @@ function showDemo(L){
   for (const [s, f, k] of L.demo()) pr.marks.set(s + '-' + f, k);
   lnUi.overlay = L.overlay != null ? L.overlay : null;
   render();
+  if (L.play) L.play();
   const first = L.demo()[0];
-  if (first) cells[first[0]][first[1]].parentElement.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
+  if (first && first.length) cells[first[0]][first[1]].parentElement.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
 }
 function stopDemo(){ pr.marks.clear(); lnUi.overlay = null; }
 
