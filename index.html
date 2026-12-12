@@ -231,6 +231,36 @@
   .q-stats{display:flex;gap:14px;font-size:13px;color:var(--muted)}
   .q-stats b{color:var(--text);font-size:16px;margin-inline-end:4px}
   .neck.practice .cell{cursor:crosshair}
+  /* ---------- Learn ---------- */
+  .learnpanel{display:none;margin:2px 0 12px}
+  body.learn .learnpanel{display:block}
+  body.learn .knobs.pr-knobs,body.learn .fretrow,body.learn #qHeat,body.learn #qSkip,body.learn #qReset,body.learn #qStart{display:none!important}
+  body.learn .quiz.pr-only{display:none}
+  body.learn.insession .quiz.pr-only{display:flex}
+  .ln-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px}
+  .ln-card{display:flex;flex-direction:column;gap:6px;text-align:start;background:var(--stage2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;color:var(--text);font:inherit;position:relative}
+  button.ln-card{cursor:pointer}
+  button.ln-card:hover{border-color:var(--text)}
+  .ln-card h3{margin:0;font-size:16px;font-weight:700}
+  .ln-card p{margin:0;font-size:13px;color:var(--muted);line-height:1.45}
+  .ln-card.daily{border-color:var(--enamel);background:linear-gradient(135deg,#e8b84a22,transparent 60%),var(--stage2)}
+  .ln-card.daily h3{font-family:"Secular One",Rubik,sans-serif;font-size:20px}
+  .ln-card.locked,.ln-card.soon{opacity:.45}
+  .ln-card.done{border-color:#5fe39a66}
+  .ln-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--muted);margin-top:auto}
+  .ln-meta b{color:var(--text)}
+  .ln-meta .go{background:var(--enamel);color:var(--ink);font-weight:700;border-radius:10px;padding:6px 14px;font-size:14px}
+  .ln-num{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--muted);margin-inline-end:8px}
+  .ln-link{background:none;border:0;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:8px 0;text-decoration:underline}
+  .ln-lesson,.ln-result{background:var(--stage2);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+  .ln-lesson h2,.ln-result h2{margin:0 0 8px;font-size:20px;display:flex;align-items:center}
+  .ln-text{font-size:15px;line-height:1.75;max-width:70ch}
+  .ln-text p{margin:0 0 8px}.ln-text ul{margin:0 0 8px;padding-inline-start:20px}
+  .ln-n{font-weight:700;color:var(--enamel)}
+  .ln-rule{font-size:13px;color:var(--muted);margin:6px 0 12px}
+  .ln-actions{display:flex;gap:8px;flex-wrap:wrap}
+  .ln-bar{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px}
+  .ln-result.ok{border-color:#5fe39a88}
   body.practice .knobs.pr-knobs{grid-template-columns:repeat(3,1fr)}
   .q-timer{font-family:"Secular One",Rubik,sans-serif;font-size:26px;min-width:64px;text-align:center;color:var(--enamel)}
   .q-timer.low{color:#ff8a8a}
@@ -259,6 +289,7 @@
   <nav class="modes" id="modeTabs" role="tablist" aria-label="מצב">
     <button role="tab" data-m="explore" class="on" aria-selected="true">צוואר וסולמות</button>
     <button role="tab" data-m="chords" aria-selected="false">אקורדים</button>
+    <button role="tab" data-m="learn" aria-selected="false">לימוד</button>
     <button role="tab" data-m="practice" aria-selected="false">תרגול</button>
   </nav>
 
@@ -407,6 +438,8 @@
     <div class="oct-rules" id="octRules"></div>
   </div>
 
+  <section class="learnpanel" id="learnPanel" aria-live="polite"></section>
+
   <section class="quiz pr-only" id="quiz" aria-live="polite">
     <div class="q-main">
       <div class="q-prompt" id="qPrompt"></div>
@@ -445,7 +478,261 @@
   </div>
 </div>
 
-<script src="theory.js"></script>
+<script id="theory">
+/* Guitar music theory + practice-exercise logic. No DOM: runs in the browser (window.Theory) and in Node (require). */
+(function (root, factory) {
+  const T = factory();
+  if (typeof module === 'object' && module.exports) module.exports = T;
+  else root.Theory = T;
+})(typeof self !== 'undefined' ? self : this, function () {
+  'use strict';
+
+  // String index 0 = string 6 (low E) ... index 5 = string 1 (high E). MIDI numbers.
+  const STANDARD = [40, 45, 50, 55, 59, 64];          // E2 A2 D3 G3 B3 E4
+  const FRETS = 22;
+  const NATURAL_PCS = [0, 2, 4, 5, 7, 9, 11];
+  const ALL_PCS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+
+  const mod12 = n => ((n % 12) + 12) % 12;
+  const isNatural = pc => NATURAL_PCS.includes(mod12(pc));
+  const stringNumber = s => 6 - s;                     // index -> printed string number
+  const stringIndex = n => 6 - n;                      // printed string number -> index
+  const midiAt = (s, f, tuning = STANDARD) => tuning[s] + f;
+  const pcAt = (s, f, tuning = STANDARD) => mod12(tuning[s] + f);
+  const key = p => p.s + '-' + p.f;
+
+  /* ---------- Note names (enharmonics resolve to the same pitch class) ---------- */
+  const BASES = { C:0, D:2, E:4, F:5, G:7, A:9, B:11,
+                  Do:0, Re:2, Mi:4, Fa:5, Sol:7, La:9, Si:11,
+                  'דו':0, 'רה':2, 'מי':4, 'פה':5, 'סול':7, 'לה':9, 'סי':11 };
+  const BASE_KEYS = Object.keys(BASES).sort((a, b) => b.length - a.length);
+  function pcFromName(name){
+    if (typeof name !== 'string') return null;
+    const n = name.trim();
+    for (const b of BASE_KEYS){
+      if (!n.startsWith(b)) continue;
+      const acc = n.slice(b.length);
+      if (!/^[#♯b♭]*$/.test(acc)) continue;
+      let pc = BASES[b];
+      for (const ch of acc) pc += (ch === '#' || ch === '♯') ? 1 : -1;
+      return mod12(pc);
+    }
+    return null;
+  }
+
+  /* ---------- Positions ---------- */
+  function normCfg(cfg = {}){
+    const tuning = cfg.tuning || STANDARD;
+    const lo = Math.max(0, cfg.lo == null ? 0 : cfg.lo);
+    const hi = Math.min(FRETS, cfg.hi == null ? FRETS : cfg.hi);
+    const strings = (cfg.strings ? [...cfg.strings] : [0, 1, 2, 3, 4, 5]).filter(s => s >= 0 && s < tuning.length).sort();
+    return { tuning, lo, hi, strings, pool: cfg.pool === 'all' ? 'all' : 'nat', choices: cfg.choices || 0,
+             intervals: cfg.intervals || null, weightPc: cfg.weightPc || null, weightPos: cfg.weightPos || null };
+  }
+  // Every place a pitch class sounds within the allowed strings and frets (open strings included when lo = 0).
+  function positionsOf(pc, cfg){
+    const c = normCfg(cfg), out = [];
+    for (const s of c.strings) for (let f = c.lo; f <= c.hi; f++)
+      if (pcAt(s, f, c.tuning) === mod12(pc)) out.push({ s, f });
+    return out;
+  }
+  function poolPcs(cfg){
+    const c = normCfg(cfg);
+    return (c.pool === 'all' ? ALL_PCS : NATURAL_PCS).filter(pc => positionsOf(pc, c).length > 0);
+  }
+
+  /* ---------- Octaves ---------- */
+  const OCTAVE_RULES = [
+    { id:'6-4', from:6, to:4, octaves:1 },
+    { id:'5-3', from:5, to:3, octaves:1 },
+    { id:'4-2', from:4, to:2, octaves:1 },
+    { id:'3-1', from:3, to:1, octaves:1 },
+    { id:'6-1', from:6, to:1, octaves:2 },
+  ];
+  // Fret offset for a rule, derived from the tuning (standard tuning: +2, +2, +3, +3, 0).
+  const ruleOffset = (rule, tuning = STANDARD) =>
+    tuning[stringIndex(rule.from)] + 12 * rule.octaves - tuning[stringIndex(rule.to)];
+  const semitones = (a, b, tuning = STANDARD) => midiAt(b.s, b.f, tuning) - midiAt(a.s, a.f, tuning);
+  const isOctave = (a, b, tuning = STANDARD) => { const d = semitones(a, b, tuning); return d !== 0 && d % 12 === 0; };
+  // Pairs of positions of one note joined by the chosen rules, both ends inside the fret range.
+  function octaveLinks(pc, ruleIds, cfg){
+    const c = normCfg(cfg), out = [];
+    for (const rule of OCTAVE_RULES){
+      if (ruleIds && !ruleIds.includes(rule.id)) continue;
+      const a = stringIndex(rule.from), b = stringIndex(rule.to), off = ruleOffset(rule, c.tuning);
+      for (let f = c.lo; f <= c.hi; f++){
+        if (pcAt(a, f, c.tuning) !== mod12(pc)) continue;
+        const g = f + off;
+        if (g >= c.lo && g <= c.hi) out.push({ rule: rule.id, a: { s:a, f }, b: { s:b, f:g } });
+      }
+    }
+    return out;
+  }
+
+  /* ---------- Intervals ---------- */
+  const INTERVALS = [
+    { semi:1,  he:'סקונדה קטנה',  sym:'m2' }, { semi:2,  he:'סקונדה גדולה', sym:'M2' },
+    { semi:3,  he:'טרצה קטנה',    sym:'m3' }, { semi:4,  he:'טרצה גדולה',   sym:'M3' },
+    { semi:5,  he:'קוורטה',        sym:'P4' }, { semi:6,  he:'טריטון',        sym:'TT' },
+    { semi:7,  he:'קווינטה',       sym:'P5' }, { semi:8,  he:'סקסטה קטנה',   sym:'m6' },
+    { semi:9,  he:'סקסטה גדולה',  sym:'M6' }, { semi:10, he:'ספטימה קטנה',  sym:'m7' },
+    { semi:11, he:'ספטימה גדולה', sym:'M7' }, { semi:12, he:'אוקטבה',        sym:'P8' },
+  ];
+  const EASY_INTERVALS = [3, 4, 5, 7, 12];
+
+  /* ---------- Exercises ---------- */
+  const pick = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
+  // Weighted pick: items with a larger weight come up more often (used to repeat what the player gets wrong).
+  function pickWeighted(arr, weight, rng){
+    if (!weight) return pick(arr, rng);
+    const w = arr.map(x => Math.max(0.0001, weight(x)));
+    let r = rng() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < arr.length; i++){ r -= w[i]; if (r < 0) return arr[i]; }
+    return arr[arr.length - 1];
+  }
+  const inCfg = (c, p) => c.strings.includes(p.s) && p.f >= c.lo && p.f <= c.hi;
+  function allowedSpots(c){
+    const out = [];
+    for (const s of c.strings) for (let f = c.lo; f <= c.hi; f++) out.push({ s, f });
+    return out;
+  }
+  function choicesFor(pc, cfg, rng = Math.random){
+    const c = normCfg(cfg);
+    const pool = c.pool === 'all' ? ALL_PCS.slice() : NATURAL_PCS.slice();
+    if (!pool.includes(pc)) pool.push(pc);
+    let list = pool;
+    if (c.choices && c.choices < pool.length){
+      const others = pool.filter(p => p !== pc);
+      for (let i = others.length - 1; i > 0; i--){ const j = Math.floor(rng() * (i + 1)); [others[i], others[j]] = [others[j], others[i]]; }
+      list = [pc, ...others.slice(0, c.choices - 1)];
+    }
+    return list.sort((a, b) => a - b);
+  }
+  // type: 'find' (tap one position), 'findAll' (tap every position), 'guess' (name the marked position).
+  // 'octave': a marked note, find its octave on a named string. 'interval': a marked note, find the interval above it.
+  function makeExercise(type, cfg, rng = Math.random, prev = null){
+    const c = normCfg(cfg);
+    const pcs = poolPcs(c);
+    if (!pcs.length) return null;
+    const notPrev = list => prev && prev.pos && list.length > 1 ? list.filter(p => key(p) !== key(prev.pos)) : list;
+    if (type === 'guess'){
+      let spots = [];
+      for (const pc of pcs) spots = spots.concat(positionsOf(pc, c));
+      spots = notPrev(spots);
+      const pos = pickWeighted(spots, c.weightPos, rng), pc = pcAt(pos.s, pos.f, c.tuning);
+      return { type, pc, pos, choices: choicesFor(pc, c, rng) };
+    }
+    if (type === 'octave'){
+      const spots = [];
+      for (const p of allowedSpots(c)){
+        if (!pcs.includes(pcAt(p.s, p.f, c.tuning))) continue;
+        const byString = {};
+        for (const q of allowedSpots(c)) if (q.s !== p.s && isOctave(p, q, c.tuning)) (byString[q.s] = byString[q.s] || []).push(q);
+        const strs = Object.keys(byString);
+        if (strs.length) spots.push({ p, byString, strs });
+      }
+      if (!spots.length) return null;
+      const list = notPrev(spots.map(x => x.p));
+      const pos = pickWeighted(list, c.weightPos, rng);
+      const sp = spots.find(x => key(x.p) === key(pos));
+      const string = +pick(sp.strs, rng);
+      return { type, pc: pcAt(pos.s, pos.f, c.tuning), pos, string, targets: sp.byString[string] };
+    }
+    if (type === 'interval'){
+      const semis = c.intervals || (c.choices ? EASY_INTERVALS : INTERVALS.map(i => i.semi));
+      const spots = [];
+      for (const p of allowedSpots(c)){
+        if (!pcs.includes(pcAt(p.s, p.f, c.tuning))) continue;
+        const m = midiAt(p.s, p.f, c.tuning), ok = [];
+        for (const semi of semis){
+          const t = allowedSpots(c).filter(q => midiAt(q.s, q.f, c.tuning) === m + semi);
+          if (t.length) ok.push({ semi, targets: t });
+        }
+        if (ok.length) spots.push({ p, ok });
+      }
+      if (!spots.length) return null;
+      const pos = pickWeighted(notPrev(spots.map(x => x.p)), c.weightPos, rng);
+      const opt = pick(spots.find(x => key(x.p) === key(pos)).ok, rng);
+      const info = INTERVALS.find(i => i.semi === opt.semi);
+      return { type, pos, semi: opt.semi, name: info.he, sym: info.sym, pc: mod12(midiAt(pos.s, pos.f, c.tuning) + opt.semi), targets: opt.targets };
+    }
+    const cands = prev && pcs.length > 1 ? pcs.filter(p => p !== prev.pc) : pcs;
+    const pc = pickWeighted(cands, c.weightPc, rng);
+    return { type: type === 'findAll' ? 'findAll' : 'find', pc, targets: positionsOf(pc, c) };
+  }
+  const isTarget = (ex, pos) => ex.targets.some(t => t.s === pos.s && t.f === pos.f);
+  const checkFind = (ex, pos) => isTarget(ex, pos);
+  // found: Set of "s-f" keys already found. Returns hit | again (already found) | miss, plus done.
+  function checkFindAll(ex, found, pos){
+    const k = key(pos);
+    if (!isTarget(ex, pos)) return { result:'miss', done: found.size >= ex.targets.length };
+    if (found.has(k)) return { result:'again', done: found.size >= ex.targets.length };
+    return { result:'hit', done: found.size + 1 >= ex.targets.length };
+  }
+  // answer: a pitch class or a note name in any notation; enharmonic spellings count as the same note.
+  function checkGuess(ex, answer){
+    const pc = typeof answer === 'number' ? mod12(answer) : pcFromName(answer);
+    return pc === ex.pc;
+  }
+
+  /* ---------- Chord shapes ---------- */
+  // Playable voicings of a chord along the neck. For each 4-fret window (the first one includes open strings) the best
+  // shape is chosen: one note per string, played strings contiguous, root in the bass, every chord tone present
+  // (the fifth may be dropped from 4-note chords), at most 4 fingers (a barre on the lowest fret counts as one).
+  // Returns [{ frets:[f or null per string index 0..5], lo, hi }] sorted by position.
+  function chordVoicings(root, ints, opts = {}){
+    const tuning = opts.tuning || STANDARD, maxF = opts.frets == null ? FRETS : opts.frets, span = opts.span || 3;
+    const pcs = ints.map(i => mod12(root + i));
+    const fifth = ints.includes(7) ? mod12(root + 7) : -1;
+    const required = pcs.filter(pc => !(pcs.length > 3 && pc === fifth));
+    const minStrings = Math.min(4, Math.max(3, pcs.length));
+    const score = v => {
+      const played = []; v.forEach((f, s) => { if (f != null) played.push(s); });
+      if (played.length < (pcs.length <= 2 ? 2 : 3)) return -Infinity;
+      if (played[played.length - 1] - played[0] + 1 !== played.length) return -Infinity;      // no muted string in between
+      if (mod12(tuning[played[0]] + v[played[0]]) !== mod12(root)) return -Infinity;           // root in the bass
+      const have = new Set(played.map(s => mod12(tuning[s] + v[s])));
+      if (!required.every(pc => have.has(pc))) return -Infinity;
+      const fretted = played.map(s => v[s]).filter(f => f > 0);
+      let fingers = 0, stretch = 0;
+      if (fretted.length){
+        const mn = Math.min(...fretted);
+        fingers = fretted.filter(f => f > mn).length + 1;
+        stretch = Math.max(...fretted) - mn;
+      }
+      if (fingers > 4) return -Infinity;
+      const oddOpen = v[played[0]] > 0 && v[played[0] + 1] === 0 ? 25 : 0;                  // fretted bass with an open string right above it
+      return -oddOpen + played.length * 10 + (played.length >= minStrings ? 5 : 0) + (played[played.length - 1] === tuning.length - 1 ? 3 : 0) - fingers - stretch;
+    };
+    const found = [];
+    for (let w = 0; w + span <= maxF; w++){
+      const lo = w === 0 ? 0 : w, hi = w + span;
+      const opt = tuning.map(o => { const a = [null]; for (let f = lo; f <= hi; f++) if (pcs.includes(mod12(o + f))) a.push(f); return a; });
+      let best = null, bestScore = -Infinity;
+      const cur = new Array(tuning.length);
+      (function rec(s){
+        if (s === tuning.length){ const sc = score(cur); if (sc > bestScore){ bestScore = sc; best = cur.slice(); } return; }
+        for (const f of opt[s]){ cur[s] = f; rec(s + 1); }
+      })(0);
+      if (best) found.push(best);
+    }
+    // drop duplicates and shapes contained in a fuller shape
+    const uniq = [];
+    for (const v of found) if (!uniq.some(u => u.join() === v.join())) uniq.push(v);
+    const contains = (big, small) => small.every((f, s) => f == null || big[s] === f);
+    const kept = uniq.filter(v => !uniq.some(u => u !== v && contains(u, v) && u.filter(f => f != null).length > v.filter(f => f != null).length));
+    return kept.map(v => {
+      const fr = v.filter(f => f != null && f > 0);
+      return { frets: v, lo: fr.length ? Math.min(...fr) : 0, hi: fr.length ? Math.max(...fr) : 0 };
+    }).sort((a, b) => a.lo - b.lo || a.hi - b.hi);
+  }
+
+  return { chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+           pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
+           choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
+});
+
+</script>
 <script>
 const OPEN = [40, 45, 50, 55, 59, 64];        // E2 A2 D3 G3 B3 E4 (MIDI)
 const FRETS = 22;
@@ -601,7 +888,7 @@ function fillRoots(){
 
 function build(){
   neck.innerHTML = '';
-  neck.className = 'neck ' + (state.vertical ? 'v' : 'h') + ($('above').checked ? ' above' : '') + (state.mode === 'practice' ? ' practice' : '');
+  neck.className = 'neck ' + (state.vertical ? 'v' : 'h') + ($('above').checked ? ' above' : '') + (state.mode === 'practice' || state.mode === 'learn' ? ' practice' : '');
   ov = null;
   if (state.vertical){
     neck.style.gridTemplateRows = `30px 46px repeat(${FRETS}, 44px)`;
@@ -793,7 +1080,7 @@ $('boxPaint').addEventListener('change', e => { state.boxPaint = e.target.checke
 
 function render(){
   savePrefs();
-  if (state.mode === 'practice'){ renderPractice(); return; }
+  if (state.mode === 'practice' || state.mode === 'learn'){ renderPractice(); return; }
   const ints = scaleInts();
   const shape = isChord() && !state.chAll ? curShape() : null;
   document.body.classList.toggle('chshape', !!shape);
@@ -1327,7 +1614,7 @@ $('notaSeg').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   state.nota = b.dataset.n;
   [...$('notaSeg').children].forEach(x => x.classList.toggle('on', x === b));
-  fillRoots(); fillLegend(); fillOct(); fillChordChips(); render(); if (state.mode === 'practice') relabelPractice();
+  fillRoots(); fillLegend(); fillOct(); fillChordChips(); render(); if (state.mode === 'practice' || state.mode === 'learn') relabelPractice(); if (state.mode === 'learn' && lnUi.view !== 'session') fillLearn();
 });
 $('rootSel').addEventListener('change', e => { state.root = +e.target.value; stopPlay(); render(); });
 $('scaleSel').addEventListener('change', e => {
@@ -1378,7 +1665,7 @@ $('rotBtn').addEventListener('click', () => { state.vertical = !state.vertical; 
 /* ---------- Cell taps ---------- */
 function onCellTap(s, f, n){
   unlock();
-  if (state.mode === 'practice'){ practiceTap(s, f); return; }
+  if (state.mode === 'practice' || state.mode === 'learn'){ practiceTap(s, f); return; }
   pluck(OPEN[s] + f); flash(n, 350);
   if (oct.on){
     const pc = (OPEN[s] + f) % 12;
@@ -1428,11 +1715,12 @@ function drawOverlay(){
   const NS = 'http://www.w3.org/2000/svg';
   if (!ov || !neck.contains(ov)){ ov = document.createElementNS(NS, 'svg'); ov.setAttribute('class', 'ov'); neck.appendChild(ov); }
   ov.innerHTML = '';
-  if (!oct.on || state.mode !== 'explore') return;
+  const lnOv = state.mode === 'learn' && lnUi.overlay != null;
+  if (!lnOv && (!oct.on || state.mode !== 'explore')) return;
   const nb = neck.getBoundingClientRect();
   ov.setAttribute('width', nb.width); ov.setAttribute('height', nb.height);
   const at = p => { const r = cells[p.s][p.f].getBoundingClientRect(); return [r.left - nb.left + r.width / 2, r.top - nb.top + r.height / 2]; };
-  const links = Theory.octaveLinks(oct.pc, [...oct.rules], { lo: state.fretLo, hi: state.fretHi });
+  const links = lnOv ? Theory.octaveLinks(lnUi.overlay, null, { lo:0, hi:12 }) : Theory.octaveLinks(oct.pc, [...oct.rules], { lo: state.fretLo, hi: state.fretHi });
   let out = '';
   for (const l of links){
     const [x1, y1] = at(l.a), [x2, y2] = at(l.b);
@@ -1441,7 +1729,7 @@ function drawOverlay(){
   }
   ov.innerHTML = out;
 }
-if (window.ResizeObserver) new ResizeObserver(() => { if (oct.on) drawOverlay(); }).observe(neck);
+if (window.ResizeObserver) new ResizeObserver(() => { if (oct.on || state.mode === 'learn') drawOverlay(); }).observe(neck);
 
 /* ---------- Practice ---------- */
 const PR_KEY = 'guitarNeck.practice.v1';
@@ -1461,7 +1749,8 @@ if (Array.isArray(PREFS.prStrings)){ const st = PREFS.prStrings.filter(n => Numb
 const maxWrong = () => pr.run ? 1 : pr.diff === 'easy' ? 2 : 3;
 // Smart order: weight = 1 + 4 x error rate (smoothed), a bit extra for what has not been practised yet
 const errW = a => !a ? 1.6 : 1 + 4 * (a[1] + 0.5) / (a[0] + a[1] + 1);
-const prCfg = () => ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0,
+const prCfg = () => (state.mode === 'learn' && sessionCfg()) ? Object.assign({ choices:4,
+  weightPc: pc => errW(pr.stats.notes[pc]), weightPos: p => errW(pr.stats.pos[p.s + '-' + p.f]) }, sessionCfg()) : ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0,
   weightPc:  pr.smart ? pc => errW(pr.stats.notes[pc]) : null,
   weightPos: pr.smart ? p => errW(pr.stats.pos[p.s + '-' + p.f]) : null });
 const tok = pc => `<span class="tok" style="background:${COLORS[pc]};color:${textColor(pc)}">${nmH(pc)}</span>`;
@@ -1479,6 +1768,7 @@ function record(ok){
   const dt = Math.min(30000, performance.now() - pr.t0);
   st.timeSum += dt; st.timeN++;
   if (pr.run){ ok ? pr.run.ok++ : pr.run.bad++; }
+  sessionRecord(ok, dt);
   saveStats();
 }
 function fillStrings(){
@@ -1497,8 +1787,14 @@ function fillStrings(){
 }
 function newExercise(){
   clearTimeout(pr.timer);
+  if (state.mode === 'learn'){
+    const S = pr.session;
+    if (!S) return;
+    if ((!S.daily && S.n >= LESSON_Q) || (S.daily && performance.now() >= S.end)){ endSession(); return; }
+  }
   pr.marks.clear(); pr.found.clear(); pr.wrong = 0; pr.done = false;
-  pr.ex = Theory.makeExercise(pr.type, prCfg(), Math.random, pr.ex);
+  const exType = pr.session ? nextSessionQuestion() : pr.type;
+  pr.ex = Theory.makeExercise(exType, prCfg(), Math.random, pr.ex && pr.ex.type === exType ? pr.ex : null);
   pr.t0 = performance.now();
   buildChoices(); renderQuiz(''); render();
   if (pr.ex){
@@ -1537,20 +1833,23 @@ function renderQuiz(msg, kind){
   const st = pr.stats, tot = st.ok + st.bad;
   const avg = st.timeN ? (st.timeSum / st.timeN / 1000).toFixed(1) : '–';
   const rec = pr.timed ? (st.speed[pr.type + ':' + pr.timed] || 0) : null;
-  $('qStats').innerHTML = pr.run
+  $('qStats').innerHTML = pr.session
+    ? (pr.session.daily ? `<span><b>${pr.session.n}</b>שאלות</span><span><b>${pr.session.ok}</b>נכונות</span>`
+                        : `<span><b>${Math.min(pr.session.n + (pr.done ? 0 : 1), LESSON_Q)}/${LESSON_Q}</b>שאלה</span><span><b>${pr.session.ok}</b>נכונות</span>`)
+    : pr.run
     ? `<span><b>${pr.run.ok}</b>נכונות</span><span><b>${pr.run.bad}</b>טעויות</span><span><b>${rec}</b>שיא</span>`
     : `<span><b>${st.ok}</b>נכונות</span><span><b>${st.bad}</b>טעויות</span><span><b>${tot ? Math.round(100 * st.ok / tot) : 0}%</b>דיוק</span>` +
       `<span><b>${avg}</b>שניות לתשובה</span><span><b>${st.streak}</b>רצף</span><span><b>${st.best}</b>שיא רצף</span>` +
       (rec != null ? `<span><b>${rec}</b>שיא ב־${pr.timed} שנ׳</span>` : '');
   $('qStart').hidden = !pr.timed || !!pr.run;
-  $('qTimer').hidden = !pr.run;
+  $('qTimer').hidden = !pr.run && !(pr.session && pr.session.daily);
 }
 function finish(ok, delay, revealed){
   if (pr.done) return;
   pr.done = true; record(ok);
   if (revealed) renderQuiz('הנה התשובה', 'bad');
   else renderQuiz(ok ? 'נכון!' : 'נכון, אבל לא בניסיון הראשון', 'ok');
-  pr.timer = setTimeout(newExercise, pr.run ? (revealed ? 700 : 250) : delay);
+  pr.timer = setTimeout(newExercise, pr.run ? (revealed ? 700 : 250) : pr.session ? (revealed ? 1800 : 600) : delay);
 }
 function reveal(){
   const ex = pr.ex;
@@ -1569,7 +1868,7 @@ function practiceTap(s, f){
   const ex = pr.ex;
   pluck(OPEN[s] + f);
   if (!ex || pr.done || ex.type === 'guess') return;
-  if (pr.timed && !pr.run) startRun();
+  if (pr.timed && !pr.run && state.mode === 'practice') startRun();
   const pos = { s, f }, k = Theory.key(pos);
   if (ex.pos && ex.pos.s === s && ex.pos.f === f) return;        // the starting note itself
   if (ex.type === 'findAll'){
@@ -1587,7 +1886,7 @@ function practiceTap(s, f){
 function answerGuess(pc, btn){
   const ex = pr.ex;
   if (!ex || pr.done || btn.disabled) return;
-  if (pr.timed && !pr.run) startRun();
+  if (pr.timed && !pr.run && state.mode === 'practice') startRun();
   if (Theory.checkGuess(ex, pc)){
     btn.classList.add('ok'); pr.marks.set(Theory.key(ex.pos), 'ok');
     pluck(OPEN[ex.pos.s] + ex.pos.f);
@@ -1630,10 +1929,10 @@ function endRun(stopped){
 }
 
 function renderPractice(){
-  const ex = pr.ex;
+  const ex = pr.ex, c = Theory.normCfg(prCfg());
   for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
     const el = cells[s][f], pc = (OPEN[s] + f) % 12, k = s + '-' + f;
-    const allowed = f >= state.fretLo && f <= state.fretHi && pr.strings.has(s);
+    const allowed = f >= c.lo && f <= c.hi && c.strings.includes(s);
     el.parentElement.classList.toggle('out', !allowed);
     el.innerHTML = nmH(pc);
     el.style.setProperty('--c', COLORS[pc]);
@@ -1643,17 +1942,18 @@ function renderPractice(){
     if (m === 'ok') cls = 'note full pr-ok';
     else if (m === 'bad') cls = 'note pr-bad';
     else if (m === 'reveal') cls = 'note full pr-reveal';
+    else if (m === 'demo') cls = 'note full';
     else if (ex && ex.pos && ex.pos.s === s && ex.pos.f === f){
       if (ex.type === 'guess'){ cls = 'note q'; el.textContent = '?'; }
       else cls = 'note full pr-start';
     }
     el.className = cls;
   }
-  lbls.forEach((l, f) => l.classList.toggle('out', f < state.fretLo || f > state.fretHi));
+  lbls.forEach((l, f) => l.classList.toggle('out', f < c.lo || f > c.hi));
   syncFretUi();
   drawOverlay();
   paintBoxes();
-  if (pr.heat) paintHeat();
+  if (pr.heat && state.mode === 'practice') paintHeat();
 }
 // Strength map: each practised spot coloured from red (mostly wrong) to green (mostly right)
 function paintHeat(){
@@ -1666,7 +1966,210 @@ function paintHeat(){
     cells[s][f].parentElement.style.backgroundImage = `linear-gradient(${c},${c}),${wood}`;
   }
 }
-const MODE_HASH = { explore:'', chords:'#chords', practice:'#practice' };
+/* ---------- Learn: lessons, daily mixed review, spaced repetition ---------- */
+const LN_KEY = 'guitarNeck.learn.v1';
+const DAY = 86400000, STEPS = [1, 3, 7, 14, 30];       // review gaps in days
+const ALL6 = [0, 1, 2, 3, 4, 5];
+const nH = pc => `<b class="ln-n">${nmH(pc)}</b>`;
+const flatH = pc => state.nota === 'en' ? ENF[pc] : state.nota === 'lt' ? LTF[pc] : state.nota === 'both' ? `${ENF[pc]} (${HEF[pc]})` : HEF[pc];
+const LESSONS = [
+  { id:'l1', title:'הכירו את הצוואר', short:'מספרי המיתרים, המיתרים הפתוחים ושני הצעדים הקטנים',
+    cfg:{ strings:ALL6, lo:0, hi:1, pool:'nat' }, types:['guess', 'find'], maxAvg:5,
+    text: () => `<p>המיתרים ממוספרים מ־1 (הדק והגבוה) עד 6 (העבה והנמוך). פתוחים, ממיתר 6 עד מיתר 1, הם מנגנים ${nH(4)} ${nH(9)} ${nH(2)} ${nH(7)} ${nH(11)} ${nH(4)}.</p>
+      <p>בין רוב התווים הטבעיים יש שני סריגים, אבל בשני מקומות הם צמודים: ${nH(4)}–${nH(5)} ו־${nH(11)}–${nH(0)}. לכן בסריג הראשון יש ${nH(5)} על מיתרים 6 ו־1, ו־${nH(0)} על מיתר 2.</p>`,
+    demo: () => { const m = []; for (const s of ALL6) m.push([s, 0, 'demo']); m.push([0, 1, 'reveal'], [5, 1, 'reveal'], [4, 1, 'reveal']); return m; } },
+  { id:'l2', title:'תווים טבעיים על מיתרים 6 ו־5', short:'המפה של הצוואר: התו הנמוך ברוב האקורדים יושב כאן',
+    cfg:{ strings:[0, 1], lo:0, hi:12, pool:'nat' }, types:['find', 'guess', 'findAll'], maxAvg:4,
+    text: () => `<p>על מיתרים 6 ו־5 יושב התו הנמוך של רוב האקורדים, כולל אקורדי בארה. מי שמכיר אותם מוצא כל אקורד.</p>
+      <p>מיתר 6: ${nH(4)} 0, ${nH(5)} 1, ${nH(7)} 3, ${nH(9)} 5, ${nH(11)} 7, ${nH(0)} 8, ${nH(2)} 10, ${nH(4)} 12.<br>
+      מיתר 5: ${nH(9)} 0, ${nH(11)} 2, ${nH(0)} 3, ${nH(2)} 5, ${nH(4)} 7, ${nH(5)} 8, ${nH(7)} 10, ${nH(9)} 12.</p>
+      <p>עוגנים: בסריג 3 יש ${nH(7)} ו־${nH(0)}, בסריג 5 יש ${nH(9)} ו־${nH(2)}. בסריג 12 הכל חוזר על עצמו.</p>`,
+    demo: () => { const m = []; for (const s of [0, 1]) for (let f = 0; f <= 12; f++) if (Theory.isNatural(Theory.pcAt(s, f))) m.push([s, f, 'demo']); return m; } },
+  { id:'l3', title:'תבניות אוקטבה', short:'מתו אחד שאתם מכירים לאותו תו על כל המיתרים',
+    cfg:{ strings:ALL6, lo:0, hi:12, pool:'nat' }, types:['octave'], maxAvg:5, overlay:9,
+    text: () => `<p>אותו תו חוזר אוקטבה למעלה במקום קבוע:</p>
+      <ul><li>ממיתר 6 למיתר 4, וממיתר 5 למיתר 3: שני מיתרים הלאה, 2 סריגים קדימה.</li>
+      <li>ממיתר 4 למיתר 2, וממיתר 3 למיתר 1: שני מיתרים הלאה, 3 סריגים קדימה (מיתר 2 מכוון אחרת).</li>
+      <li>ממיתר 6 למיתר 1: אותו סריג, שתי אוקטבות.</li></ul>
+      <p>בהדגמה: כל ה־${nH(9)} עד סריג 12 והקווים שמחברים ביניהם.</p>`,
+    demo: () => Theory.positionsOf(9, { lo:0, hi:12 }).map(p => [p.s, p.f, 'demo']) },
+  { id:'l4', title:'דיאזים ובמולים', short:'כל 12 התווים, וגם שני שמות לאותו צליל',
+    cfg:{ strings:ALL6, lo:0, hi:5, pool:'all' }, types:['find', 'guess'], maxAvg:4,
+    text: () => `<p>♯ (דיאז) הוא סריג אחד למעלה, ♭ (במול) הוא סריג אחד למטה. לכן לכל תו שבין שני תווים טבעיים יש שני שמות: ${nH(1)} הוא גם ${flatH(1)}, ו־${nH(10)} הוא גם ${flatH(10)}.</p>
+      <p>בין ${nH(4)}–${nH(5)} ובין ${nH(11)}–${nH(0)} אין כזה, כי הם צמודים. בתרגול: כל 12 התווים בסריגים 0–5.</p>`,
+    demo: () => { const m = []; for (const s of ALL6) for (let f = 0; f <= 5; f++) if (!Theory.isNatural(Theory.pcAt(s, f))) m.push([s, f, 'demo']); return m; } },
+];
+const SOON = ['מרווחים', 'פנטטוני: תיבות 1–5 ובלוז', 'סולם מז׳ור ומודוסים', 'אקורדים: פתוחים, בארה ו־CAGED', 'טריאדות והיפוכים', 'תווי אקורד ושמיעה'];
+const LESSON_Q = 12, passNeed = () => Math.ceil(LESSON_Q * 0.9);
+
+function loadLearn(){
+  try { const d = JSON.parse(localStorage.getItem(LN_KEY)); if (d && d.lessons) return Object.assign({ lessons:{}, unlockAll:false, streak:0, lastDaily:null }, d); } catch (e) {}
+  return { lessons:{}, unlockAll:false, streak:0, lastDaily:null };
+}
+const LN = loadLearn();
+const saveLearn = () => { try { localStorage.setItem(LN_KEY, JSON.stringify(LN)); } catch (e) {} };
+const lp = id => LN.lessons[id] || {};
+const unlocked = i => LN.unlockAll || i === 0 || !!lp(LESSONS[i - 1].id).passed;
+const passedLessons = () => LESSONS.filter(L => lp(L.id).passed);
+const isDue = L => lp(L.id).passed && (lp(L.id).due || 0) <= Date.now();
+const lnUi = { view:'list', lesson:null, result:null, overlay:null };
+
+/* sessions: a lesson (12 questions) or the daily mix (10 minutes, interleaved across passed lessons, due ones first) */
+function sessionCfg(){ const L = pr.session ? pr.session.cur : lnUi.lesson; return L ? L.cfg : null; }
+function nextSessionQuestion(){
+  const S = pr.session;
+  if (S.daily){
+    const pool = passedLessons();
+    S.cur = Theory.pickWeighted(pool, L => isDue(L) ? 3 : 1, Math.random);
+  }
+  return S.cur.types[Math.floor(Math.random() * S.cur.types.length)];
+}
+function startLesson(L){
+  stopDemo();
+  pr.session = { cur:L, lesson:L, n:0, ok:0, times:[], per:{} };
+  lnUi.view = 'session'; fillLearn();
+  document.body.classList.add('insession');
+  newExercise();
+}
+function startDaily(){
+  if (!passedLessons().length) return;
+  stopDemo();
+  pr.session = { daily:true, cur:null, n:0, ok:0, times:[], per:{}, end: performance.now() + 10 * 60000 };
+  lnUi.view = 'session'; fillLearn();
+  document.body.classList.add('insession');
+  clearInterval(pr.tick);
+  pr.tick = setInterval(tickDaily, 250);
+  newExercise(); tickDaily();
+}
+function tickDaily(){
+  const S = pr.session;
+  if (!S || !S.daily) return;
+  const left = Math.max(0, S.end - performance.now());
+  const T = $('qTimer'); T.hidden = false;
+  T.textContent = Math.floor(left / 60000) + ':' + String(Math.floor(left / 1000) % 60).padStart(2, '0');
+  T.classList.toggle('low', left < 30000);
+  if (left <= 0) endSession();
+}
+function sessionRecord(ok, dt){
+  const S = pr.session; if (!S) return;
+  S.n++; if (ok) S.ok++; S.times.push(dt);
+  const p = S.per[S.cur.id] = S.per[S.cur.id] || { n:0, ok:0 }; p.n++; if (ok) p.ok++;
+}
+function endSession(stopped){
+  const S = pr.session; if (!S) return;
+  pr.session = null; clearTimeout(pr.timer); clearInterval(pr.tick);
+  document.body.classList.remove('insession');
+  $('qTimer').hidden = true;
+  pr.ex = null; pr.marks.clear(); pr.done = true;
+  if (stopped && !S.daily){ lnUi.view = 'lesson'; lnUi.lesson = S.lesson; fillLearn(); showDemo(S.lesson); return; }
+  const avg = S.times.length ? S.times.reduce((a, b) => a + b, 0) / S.times.length / 1000 : 0;
+  if (S.daily){
+    const now = Date.now();
+    for (const [id, p] of Object.entries(S.per)){
+      if (p.n < 3) continue;
+      const rec = LN.lessons[id];
+      if (p.ok / p.n >= 0.8){ rec.step = Math.min((rec.step || 0) + 1, STEPS.length - 1); }
+      else rec.step = 0;
+      rec.due = now + STEPS[rec.step] * DAY;
+    }
+    if (S.n >= 10){
+      const today = new Date().toDateString(), yest = new Date(now - DAY).toDateString();
+      if (LN.lastDaily !== today){ LN.streak = LN.lastDaily === yest ? (LN.streak || 0) + 1 : 1; LN.lastDaily = today; }
+    }
+    saveLearn();
+    lnUi.result = { daily:true, n:S.n, ok:S.ok, avg, per:S.per };
+  } else {
+    const L = S.lesson, rec = LN.lessons[L.id] = LN.lessons[L.id] || {};
+    const passed = S.ok >= passNeed() && avg <= L.maxAvg;
+    rec.best = Math.max(rec.best || 0, S.ok);
+    if (passed && !rec.passed){ rec.passed = true; rec.step = 0; rec.due = Date.now() + DAY; }
+    saveLearn();
+    lnUi.result = { lesson:L, n:S.n, ok:S.ok, avg, passed };
+  }
+  lnUi.view = 'result'; fillLearn(); render();
+}
+
+/* demo: light up the lesson's notes on the neck (and octave lines for lesson 3) */
+function showDemo(L){
+  pr.ex = null; pr.marks.clear();
+  for (const [s, f, k] of L.demo()) pr.marks.set(s + '-' + f, k);
+  lnUi.overlay = L.overlay != null ? L.overlay : null;
+  render();
+  const first = L.demo()[0];
+  if (first) cells[first[0]][first[1]].parentElement.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
+}
+function stopDemo(){ pr.marks.clear(); lnUi.overlay = null; }
+
+function fillLearn(){
+  const P = $('learnPanel');
+  const card = (cls, inner, on) => { const d = document.createElement(on ? 'button' : 'div'); d.className = 'ln-card ' + cls; d.innerHTML = inner; if (on) d.onclick = on; return d; };
+  P.innerHTML = '';
+  if (lnUi.view === 'list'){
+    const passed = passedLessons(), due = passed.filter(isDue).length;
+    const daily = card('daily' + (passed.length ? '' : ' locked'),
+      `<h3>10 דקות ביום</h3><p>${passed.length ? `חזרה מעורבת מכל השיעורים שעברתם${due ? `, ${due} מהם מחכים לחזרה היום` : ''}.` : 'עברו שיעור אחד כדי לפתוח חזרה יומית.'}</p>` +
+      `<div class="ln-meta"><span>רצף: <b>${LN.streak || 0}</b> ימים</span>${passed.length ? '<span class="go">התחילו</span>' : ''}</div>`,
+      passed.length ? () => { unlock(); startDaily(); } : null);
+    P.appendChild(daily);
+    const grid = document.createElement('div'); grid.className = 'ln-grid';
+    LESSONS.forEach((L, i) => {
+      const r = lp(L.id), open = unlocked(i);
+      let status = open ? 'פתוח' : 'נעול: עברו את השיעור הקודם';
+      if (r.passed){
+        const days = Math.ceil(((r.due || 0) - Date.now()) / DAY);
+        status = `עבר ✓ שיא ${r.best}/${LESSON_Q}, ` + (days <= 0 ? 'לחזרה היום' : `חזרה בעוד ${days} ימים`);
+      } else if (r.best) status = `שיא ${r.best}/${LESSON_Q}, צריך ${passNeed()}`;
+      grid.appendChild(card((open ? '' : 'locked') + (r.passed ? ' done' : ''),
+        `<span class="ln-num">${i + 1}</span><h3>${L.title}</h3><p>${L.short}</p><div class="ln-meta"><span>${status}</span></div>`,
+        open ? () => { unlock(); lnUi.view = 'lesson'; lnUi.lesson = L; fillLearn(); showDemo(L); } : null));
+    });
+    SOON.forEach((t, i) => grid.appendChild(card('soon', `<span class="ln-num">${LESSONS.length + i + 1}</span><h3>${t}</h3><div class="ln-meta"><span>בקרוב</span></div>`)));
+    P.appendChild(grid);
+    if (!LN.unlockAll){
+      const a = document.createElement('button'); a.className = 'ln-link'; a.textContent = 'כבר מנגנים? פתחו את כל השיעורים';
+      a.onclick = () => { LN.unlockAll = true; saveLearn(); fillLearn(); };
+      P.appendChild(a);
+    }
+  } else if (lnUi.view === 'lesson'){
+    const L = lnUi.lesson, i = LESSONS.indexOf(L);
+    P.innerHTML = `<button class="ln-link back">→ כל השיעורים</button>
+      <div class="ln-lesson"><h2><span class="ln-num">${i + 1}</span>${L.title}</h2><div class="ln-text">${L.text()}</div>
+      <p class="ln-rule">כדי לעבור: ${passNeed()} מתוך ${LESSON_Q} נכון בניסיון הראשון, ובממוצע עד ${L.maxAvg} שניות לתשובה.</p>
+      <div class="ln-actions"><button class="startbtn" id="lnStart">התחילו תרגול: ${LESSON_Q} שאלות</button><button class="ghostbtn" id="lnDemo">הראו שוב על הצוואר</button></div></div>`;
+    P.querySelector('.back').onclick = () => { stopDemo(); lnUi.view = 'list'; lnUi.lesson = null; fillLearn(); render(); };
+    $('lnStart').onclick = () => { unlock(); startLesson(L); };
+    $('lnDemo').onclick = () => showDemo(L);
+  } else if (lnUi.view === 'session'){
+    const S = pr.session;
+    P.innerHTML = `<div class="ln-bar"><span>${S.daily ? '10 דקות ביום' : `שיעור ${LESSONS.indexOf(S.lesson) + 1}: ${S.lesson.title}`}</span><button class="ghostbtn" id="lnStop">הפסיקו</button></div>`;
+    $('lnStop').onclick = () => endSession(true);
+  } else if (lnUi.view === 'result'){
+    const R = lnUi.result;
+    const acc = R.n ? Math.round(100 * R.ok / R.n) : 0;
+    let head, body;
+    if (R.daily){
+      head = 'סיימתם את החזרה היומית';
+      body = `${R.n} שאלות, ${acc}% נכון בניסיון הראשון, ${R.avg.toFixed(1)} שניות בממוצע. רצף: ${LN.streak || 0} ימים.`;
+    } else if (R.passed){
+      head = `עברתם את "${R.lesson.title}" ✓`;
+      body = `${R.ok} מתוך ${R.n} נכון, ${R.avg.toFixed(1)} שניות בממוצע. השיעור ייכנס לחזרה היומית.`;
+    } else {
+      head = 'עוד קצת';
+      const why = R.ok < passNeed() ? `${R.ok} מתוך ${R.n} נכון, צריך ${passNeed()}` : `${R.avg.toFixed(1)} שניות בממוצע, צריך עד ${R.lesson.maxAvg}`;
+      body = `${why}. נסו שוב.`;
+    }
+    const L = R.lesson, i = L ? LESSONS.indexOf(L) : -1, next = R.passed && LESSONS[i + 1];
+    P.innerHTML = `<div class="ln-result ${R.passed || R.daily ? 'ok' : ''}"><h2>${head}</h2><p>${body}</p><div class="ln-actions">
+      ${L ? '<button class="startbtn" id="lnAgain">' + (R.passed ? 'תרגול נוסף' : 'נסו שוב') + '</button>' : ''}
+      ${next ? '<button class="startbtn" id="lnNext">לשיעור הבא</button>' : ''}
+      <button class="ghostbtn" id="lnList">כל השיעורים</button></div></div>`;
+    if (L) $('lnAgain').onclick = () => { unlock(); startLesson(L); };
+    if (next) $('lnNext').onclick = () => { lnUi.view = 'lesson'; lnUi.lesson = next; fillLearn(); showDemo(next); };
+    $('lnList').onclick = () => { lnUi.view = 'list'; lnUi.lesson = null; fillLearn(); render(); };
+  }
+}
+
+const MODE_HASH = { explore:'', chords:'#chords', learn:'#learn', practice:'#practice' };
 const modeFromHash = () => Object.keys(MODE_HASH).find(k => MODE_HASH[k] && MODE_HASH[k] === location.hash) || 'explore';
 function setMode(m, fromUrl){
   if (!fromUrl && location.hash !== MODE_HASH[m]){
@@ -1674,14 +2177,23 @@ function setMode(m, fromUrl){
   }
   if (state.mode === m) return;
   state.mode = m;
-  document.body.classList.toggle('practice', m === 'practice');
+  const quizMode = m === 'practice' || m === 'learn';
+  if (pr.session) endSession(true);
+  document.body.classList.toggle('practice', quizMode);
+  document.body.classList.toggle('learn', m === 'learn');
   document.body.classList.toggle('chords', m === 'chords');
-  neck.classList.toggle('practice', m === 'practice');
+  neck.classList.toggle('practice', quizMode);
   [...$('modeTabs').children].forEach(b => { const on = b.dataset.m === m; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
   stopPlay();
-  if (m === 'practice'){
+  if (m === 'learn'){
     if (state.exView){ state.chView = state.view; state.view = state.exView; state.exView = null; }
-    if (oct.on) setOct(false); newExercise();
+    if (oct.on) setOct(false);
+    clearTimeout(pr.timer); endRun(true); pr.ex = null; stopDemo();
+    lnUi.view = 'list'; lnUi.lesson = null; fillLearn(); render();
+  }
+  else if (m === 'practice'){
+    if (state.exView){ state.chView = state.view; state.view = state.exView; state.exView = null; }
+    if (oct.on) setOct(false); stopDemo(); newExercise();
   }
   else {
     clearTimeout(pr.timer); endRun(true);
