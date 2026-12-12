@@ -177,6 +177,22 @@
   body.chords .sc-only{display:none}
   body.chords .knob.ch-only{display:none}
   .chordpanel{display:none;margin-top:12px}
+  .prog{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
+  .prog-items{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
+  .prog-empty{font-size:13px;color:var(--muted)}
+  .pchip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--stage2);overflow:hidden}
+  .pchip button{border:0;background:transparent;color:var(--text);font:inherit;cursor:pointer}
+  .pchip .pl{padding:7px 4px 7px 12px;font-size:15px;font-weight:700}
+  .pchip.saved .pl{font-weight:500;font-size:14px}
+  .pchip .x{padding:7px 10px 7px 8px;color:var(--muted);font-size:15px}
+  .pchip .x:hover{color:#ff8a8a}
+  .pchip.now{border-color:var(--enamel);background:#e8b84a2e;box-shadow:0 0 0 2px #e8b84a55}
+  small.sym{font-size:.8em;font-weight:700;margin-inline-start:1px}
+  .prog-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+  .prog-bpc{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+  .prog-bpc select{background:var(--stage2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:5px 8px;font:inherit}
+  .prog-save{display:inline-flex;gap:6px}
+  .prog-save input{background:var(--stage2);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:7px 10px;font:inherit;font-size:14px;width:150px}
   .posnav{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 2px}
   .posnav .arrows{display:flex;align-items:center;gap:6px}
   .posbtn{width:44px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--stage2);color:var(--text);font-size:20px;font-weight:700;line-height:1;cursor:pointer}
@@ -410,6 +426,8 @@
   </section>
 
   <div class="chordpanel" id="chordPanel">
+    <div class="filter-cap"><span>אקורדים נפוצים: לחיצה אחת מנגנת</span></div>
+    <div class="filter" id="quickChords"></div>
     <div class="filter-cap"><span>שורש</span></div>
     <div class="filter" id="chRoots"></div>
     <div class="filter-cap"><span>סוג אקורד</span></div>
@@ -421,6 +439,21 @@
         <button class="posbtn" id="posNext" aria-label="צורה גבוהה יותר בצוואר" title="צורה הבאה (מקש →)">&gt;</button>
       </div>
       <button class="chip" id="posAll">כל תווי האקורד על הצוואר</button>
+    </div>
+    <div class="prog">
+      <div class="filter-cap"><span>רצף אקורדים</span></div>
+      <div class="prog-items" id="progItems"></div>
+      <div class="prog-ctl">
+        <button class="startbtn" id="progPlay">▶ נגנו את הרצף</button>
+        <button class="ghostbtn" id="progAdd">+ הוסיפו את האקורד הנוכחי</button>
+        <label class="prog-bpc">פעמות לאקורד
+          <select id="progBpc"><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="8">8</option></select>
+        </label>
+        <button class="ghostbtn" id="progClear">נקו</button>
+        <span class="prog-save"><input id="progName" placeholder="שם לרצף" maxlength="40"><button class="ghostbtn" id="progSave">שמרו</button></span>
+      </div>
+      <div class="filter-cap"><span>רצפים שמורים</span></div>
+      <div class="prog-items" id="progSaved"></div>
     </div>
   </div>
 
@@ -1441,6 +1474,7 @@ function onBeat(t, beat){
     click(t, beat % 4 === 0);
     later(t, () => { const d = $('beatDot'); d.classList.add('on'); setTimeout(() => d.classList.remove('on'), 90); });
   }
+  if (progRun) progBeat(t);
   if (scaleRun){
     const n = scaleRun.seq[scaleRun.i++];
     pluck(n.m, beatLen() * 1.3, t);
@@ -1465,14 +1499,16 @@ function clockStart(){
   clock.timer = setInterval(pump, 25);
 }
 function idleCheck(){                      // stop the clock when neither metronome nor scale needs it
-  if (!state.metro && !scaleRun && clock.timer){ clearInterval(clock.timer); clock.timer = null; }
+  if (!state.metro && !scaleRun && !progRun && clock.timer){ clearInterval(clock.timer); clock.timer = null; }
 }
 function setPlayUi(on){
   $('foot').classList.toggle('playing', on);
   $('playLbl').textContent = on ? 'עצור' : 'נגן';
 }
 function stopPlay(){
-  scaleRun = null; setPlayUi(false); idleCheck();
+  const wasProg = !!progRun;
+  scaleRun = null; progRun = null; setPlayUi(false); idleCheck();
+  if (wasProg) fillProg();
 }
 function scaleNotesInFrets(){              // every scale note on the neck, one per pitch, low to high
   const ints = scaleInts(), seen = new Set(), out = [];
@@ -1547,6 +1583,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'ArrowRight'){ e.preventDefault(); goShape(state.chPos + 1, true); }
 });
 function fillChordChips(){
+  fillQuick(); fillProg();
   const R = $('chRoots'); R.innerHTML = '';
   for (let pc = 0; pc < 12; pc++){
     const b = document.createElement('button');
@@ -1577,6 +1614,7 @@ function strumChord(){
   });
 }
 function playScale(){
+  if (progRun){ stopPlay(); return; }
   if (isChord()){ strumChord(); return; }
   if (scaleRun){ stopPlay(); return; }
   if (!SCALES[cur()]) return;
@@ -1966,6 +2004,114 @@ function paintHeat(){
     cells[s][f].parentElement.style.backgroundImage = `linear-gradient(${c},${c}),${wood}`;
   }
 }
+/* ---------- Chords: one-click common chords and a saved chord progression ---------- */
+const QUICK = [[0,'ch_maj'],[7,'ch_maj'],[2,'ch_maj'],[9,'ch_maj'],[4,'ch_maj'],[5,'ch_maj'],
+               [9,'ch_min'],[4,'ch_min'],[2,'ch_min'],[11,'ch_min'],
+               [4,'ch_7'],[9,'ch_7'],[2,'ch_7'],[7,'ch_7'],[11,'ch_7'],[0,'ch_maj7'],[9,'ch_m7']];
+const chLabel = (root, key) => nmH(root) + (SCALES[key].sym ? `<small class="sym" dir="ltr">${SCALES[key].sym}</small>` : '');
+const PG_KEY = 'guitarNeck.prog.v1';
+const PG_PRESETS = [
+  { name:'פופ: C G Am F', items:[[0,'ch_maj'],[7,'ch_maj'],[9,'ch_min'],[5,'ch_maj']] },
+  { name:'Am F C G',      items:[[9,'ch_min'],[5,'ch_maj'],[0,'ch_maj'],[7,'ch_maj']] },
+  { name:'G D Em C',      items:[[7,'ch_maj'],[2,'ch_maj'],[4,'ch_min'],[0,'ch_maj']] },
+  { name:'ii–V–I ב־C',    items:[[2,'ch_m7'],[7,'ch_7'],[0,'ch_maj7'],[0,'ch_maj7']] },
+  { name:'בלוז 12 תיבות ב־A', items:[[9,'ch_7'],[9,'ch_7'],[9,'ch_7'],[9,'ch_7'],[2,'ch_7'],[2,'ch_7'],[9,'ch_7'],[9,'ch_7'],[4,'ch_7'],[2,'ch_7'],[9,'ch_7'],[4,'ch_7']] },
+];
+const validItem = it => Array.isArray(it) && Number.isInteger(it[0]) && it[0] >= 0 && it[0] < 12 && SCALES[it[1]] && SCALES[it[1]].chord;
+const PG = (() => {
+  const d = { items: PG_PRESETS[0].items.slice(), bpc:4, saved: PG_PRESETS.map(p => ({ name:p.name, items:p.items.slice() })) };
+  try {
+    const s = JSON.parse(localStorage.getItem(PG_KEY));
+    if (s && Array.isArray(s.items)){
+      d.items = s.items.filter(validItem);
+      if ([1, 2, 4, 8].includes(s.bpc)) d.bpc = s.bpc;
+      if (Array.isArray(s.saved)) d.saved = s.saved.filter(p => p && typeof p.name === 'string' && Array.isArray(p.items)).map(p => ({ name:p.name, items:p.items.filter(validItem) }));
+    }
+  } catch (e) {}
+  return d;
+})();
+const savePG = () => { try { localStorage.setItem(PG_KEY, JSON.stringify(PG)); } catch (e) {} };
+let progRun = null;
+
+function selectChord(root, key, play){
+  state.root = root; $('rootSel').value = root;
+  state.chord = key; $('chordSel').value = key;
+  state.chPos = 0;
+  fillChordChips();
+  if (state.chAll){ render(); if (play){ unlock(); strumChord(); } }
+  else goShape(0, play);
+}
+function voicingFor(root, key){
+  const v = Theory.chordVoicings(root, SCALES[key].ints)[0];
+  return v ? v.frets.map((f, s) => f == null ? null : { s, f, m: OPEN[s] + f }).filter(Boolean) : [];
+}
+function fillQuick(){
+  const Q = $('quickChords'); Q.innerHTML = '';
+  for (const [r, k] of QUICK){
+    const b = document.createElement('button');
+    b.className = 'chip' + (r === state.root && k === state.chord ? ' on' : '');
+    b.innerHTML = chLabel(r, k);
+    b.onclick = () => { stopPlay(); selectChord(r, k, true); };
+    Q.appendChild(b);
+  }
+}
+function fillProg(){
+  const I = $('progItems'); I.innerHTML = '';
+  if (!PG.items.length) I.innerHTML = '<span class="prog-empty">הרצף ריק: בחרו אקורד ולחצו "הוסיפו לרצף", או טענו רצף שמור</span>';
+  PG.items.forEach(([r, k], i) => {
+    const c = document.createElement('span');
+    c.className = 'pchip' + (progRun && progRun.i === i ? ' now' : '');
+    c.innerHTML = `<button class="pl">${chLabel(r, k)}</button><button class="x" aria-label="הסרה">×</button>`;
+    c.querySelector('.pl').onclick = () => { if (!progRun) selectChord(r, k, true); };
+    c.querySelector('.x').onclick = () => { PG.items.splice(i, 1); savePG(); if (progRun && !PG.items.length) stopPlay(); fillProg(); };
+    I.appendChild(c);
+  });
+  $('progPlay').innerHTML = progRun ? '■ עצרו' : '▶ נגנו את הרצף';
+  $('progPlay').disabled = !PG.items.length;
+  $('progBpc').value = PG.bpc;
+  const S = $('progSaved'); S.innerHTML = '';
+  PG.saved.forEach((p, i) => {
+    const c = document.createElement('span');
+    c.className = 'pchip saved';
+    c.innerHTML = `<button class="pl"></button><button class="x" aria-label="מחיקת הרצף">×</button>`;
+    c.querySelector('.pl').textContent = p.name;
+    c.querySelector('.pl').title = 'טעינה';
+    c.querySelector('.pl').onclick = () => { stopPlay(); PG.items = p.items.map(x => x.slice()); savePG(); fillProg(); if (PG.items[0]) selectChord(PG.items[0][0], PG.items[0][1], false); };
+    c.querySelector('.x').onclick = () => { PG.saved.splice(i, 1); savePG(); fillProg(); };
+    S.appendChild(c);
+  });
+}
+function startProg(){
+  if (!PG.items.length) return;
+  stopPlay(); unlock();
+  progRun = { i:-1, beat:0 };
+  setPlayUi(true); fillProg();
+  clockStart();
+}
+// called from the shared beat clock: a new chord every PG.bpc beats, a strum on every beat
+function progBeat(t){
+  const P = progRun;
+  if (P.beat % PG.bpc === 0){
+    P.i = (P.i + 1) % PG.items.length;
+    P.notes = voicingFor(PG.items[P.i][0], PG.items[P.i][1]);
+    const [r, k] = PG.items[P.i], idx = P.i;
+    later(t, () => { if (progRun === P){ selectChord(r, k, false); fillProg(); } });
+  }
+  const first = P.beat % PG.bpc === 0;
+  (P.notes || []).forEach((n, j) => pluck(n.m, beatLen() * (first ? 1.6 : 1.1), t + j * 0.018));
+  P.beat++;
+}
+$('progPlay').addEventListener('click', () => progRun ? stopPlay() : startProg());
+$('progAdd').addEventListener('click', () => { PG.items.push([state.root, state.chord]); savePG(); fillProg(); });
+$('progClear').addEventListener('click', () => { stopPlay(); PG.items = []; savePG(); fillProg(); });
+$('progBpc').addEventListener('change', e => { PG.bpc = +e.target.value; savePG(); });
+$('progSave').addEventListener('click', () => {
+  if (!PG.items.length) return;
+  const name = $('progName').value.trim() || PG.items.map(([r, k]) => EN[r] + SCALES[k].sym).join(' ');
+  PG.saved.unshift({ name, items: PG.items.map(x => x.slice()) });
+  $('progName').value = ''; savePG(); fillProg();
+});
+
 /* ---------- Learn: lessons, daily mixed review, spaced repetition ---------- */
 const LN_KEY = 'guitarNeck.learn.v1';
 const DAY = 86400000, STEPS = [1, 3, 7, 14, 30];       // review gaps in days
@@ -2009,7 +2155,7 @@ function loadLearn(){
 const LN = loadLearn();
 const saveLearn = () => { try { localStorage.setItem(LN_KEY, JSON.stringify(LN)); } catch (e) {} };
 const lp = id => LN.lessons[id] || {};
-const unlocked = i => LN.unlockAll || i === 0 || !!lp(LESSONS[i - 1].id).passed;
+const unlocked = () => true;     // all lessons are open; pass marks only feed the review schedule
 const passedLessons = () => LESSONS.filter(L => lp(L.id).passed);
 const isDue = L => lp(L.id).passed && (lp(L.id).due || 0) <= Date.now();
 const lnUi = { view:'list', lesson:null, result:null, overlay:null };
@@ -2125,11 +2271,6 @@ function fillLearn(){
     });
     SOON.forEach((t, i) => grid.appendChild(card('soon', `<span class="ln-num">${LESSONS.length + i + 1}</span><h3>${t}</h3><div class="ln-meta"><span>בקרוב</span></div>`)));
     P.appendChild(grid);
-    if (!LN.unlockAll){
-      const a = document.createElement('button'); a.className = 'ln-link'; a.textContent = 'כבר מנגנים? פתחו את כל השיעורים';
-      a.onclick = () => { LN.unlockAll = true; saveLearn(); fillLearn(); };
-      P.appendChild(a);
-    }
   } else if (lnUi.view === 'lesson'){
     const L = lnUi.lesson, i = LESSONS.indexOf(L);
     P.innerHTML = `<button class="ln-link back">→ כל השיעורים</button>
