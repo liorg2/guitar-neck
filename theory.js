@@ -46,7 +46,7 @@
     const hi = Math.min(FRETS, cfg.hi == null ? FRETS : cfg.hi);
     const strings = (cfg.strings ? [...cfg.strings] : [0, 1, 2, 3, 4, 5]).filter(s => s >= 0 && s < tuning.length).sort();
     return { tuning, lo, hi, strings, pool: cfg.pool === 'all' ? 'all' : 'nat', choices: cfg.choices || 0,
-             intervals: cfg.intervals || null, weightPc: cfg.weightPc || null, weightPos: cfg.weightPos || null };
+             intervals: cfg.intervals || null, pcs: Array.isArray(cfg.pcs) ? cfg.pcs.map(mod12) : null, weightPc: cfg.weightPc || null, weightPos: cfg.weightPos || null };
   }
   // Every place a pitch class sounds within the allowed strings and frets (open strings included when lo = 0).
   function positionsOf(pc, cfg){
@@ -57,7 +57,7 @@
   }
   function poolPcs(cfg){
     const c = normCfg(cfg);
-    return (c.pool === 'all' ? ALL_PCS : NATURAL_PCS).filter(pc => positionsOf(pc, c).length > 0);
+    return (c.pcs || (c.pool === 'all' ? ALL_PCS : NATURAL_PCS)).filter(pc => positionsOf(pc, c).length > 0);
   }
 
   /* ---------- Octaves ---------- */
@@ -117,7 +117,7 @@
   }
   function choicesFor(pc, cfg, rng = Math.random){
     const c = normCfg(cfg);
-    const pool = c.pool === 'all' ? ALL_PCS.slice() : NATURAL_PCS.slice();
+    const pool = c.pcs ? c.pcs.slice() : c.pool === 'all' ? ALL_PCS.slice() : NATURAL_PCS.slice();
     if (!pool.includes(pc)) pool.push(pc);
     let list = pool;
     if (c.choices && c.choices < pool.length){
@@ -246,7 +246,25 @@
     }).sort((a, b) => a.lo - b.lo || a.hi - b.hi);
   }
 
-  return { chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+  /* ---------- Chord names ---------- */
+  // "Am", "F#m7", "Bbmaj7", "Csus4", "לה m", "Sol7" -> { root, sym } ; null if not understood
+  const CHORD_SYMS = ['maj7', 'sus2', 'sus4', 'dim', 'aug', 'm7', '7', '5', 'm', ''];
+  const SYM_ALIASES = { 'min':'m', '-':'m', 'M7':'maj7', 'Δ':'maj7', '°':'dim', '+':'aug', 'מינור':'m', 'מז׳ור':'', "מז'ור":'' };
+  function parseChordName(str){
+    if (typeof str !== 'string') return null;
+    let t = str.replace(/\s+/g, '');
+    if (!t) return null;
+    for (const [a, b] of Object.entries(SYM_ALIASES)) if (t.endsWith(a) && a){ t = t.slice(0, -a.length) + b; break; }
+    for (const sym of CHORD_SYMS){
+      if (sym && !t.endsWith(sym)) continue;
+      const base = sym ? t.slice(0, -sym.length) : t;
+      const root = pcFromName(base);
+      if (root != null) return { root, sym };
+    }
+    return null;
+  }
+
+  return { parseChordName, CHORD_SYMS, chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
            pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
            choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
 });

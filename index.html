@@ -177,9 +177,27 @@
   body.chords .sc-only{display:none}
   body.chords .knob.ch-only{display:none}
   .chordpanel{display:none;margin-top:12px}
+  .chpick{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+  .chpick small{color:var(--muted);font-size:13px}
+  .pick{display:none}
+  .chordpanel[data-pick="common"] .pick[data-pick="common"],.chordpanel[data-pick="all"] .pick[data-pick="all"],.chordpanel[data-pick="build"] .pick[data-pick="build"]{display:block}
+  .cgrid{display:flex;flex-wrap:wrap;gap:6px}
+  .cbtn{min-width:54px;height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--stage2);color:var(--text);font:inherit;font-size:15px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .cbtn:hover{border-color:var(--text)}
+  .cbtn.on{background:var(--text);color:var(--stage);border-color:var(--text)}
+  .cbtn small.en{font-size:.7em;font-weight:500;opacity:.75;margin-inline-start:3px}
+  .cbtn .sym{font-size:.85em}
+  .ctable{display:grid;grid-template-columns:auto repeat(12,minmax(50px,1fr));gap:4px;overflow-x:auto;padding-bottom:4px}
+  .ctable .rh{position:sticky;inset-inline-start:0;background:var(--stage);display:flex;align-items:center;font-size:13px;color:var(--muted);padding-inline-end:8px;white-space:nowrap;z-index:1}
+  .ctable .cbtn{min-width:0;height:36px;padding:0 4px;font-size:13px}
   .prog{margin-top:14px;border-top:1px solid var(--line);padding-top:6px}
   .prog-items{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 10px}
   .prog-empty{font-size:13px;color:var(--muted)}
+  .prog-text{width:100%;max-width:640px;background:var(--stage2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font:inherit;font-size:18px;font-weight:600;letter-spacing:.02em;margin:4px 0 6px;text-align:left}
+  .prog-text:focus{outline:none;border-color:var(--enamel)}
+  .prog-now{min-height:1.3em;font-size:14px;color:var(--muted);margin-bottom:8px}
+  .prog-now b{color:var(--enamel);font-size:16px}
+  .prog-now .bad{color:#ff8a8a}
   .pchip{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:999px;background:var(--stage2);overflow:hidden}
   .pchip button{border:0;background:transparent;color:var(--text);font:inherit;cursor:pointer}
   .pchip .pl{padding:7px 4px 7px 12px;font-size:15px;font-weight:700}
@@ -426,12 +444,22 @@
   </section>
 
   <div class="chordpanel" id="chordPanel">
-    <div class="filter-cap"><span>אקורדים נפוצים: לחיצה אחת מנגנת</span></div>
-    <div class="filter" id="quickChords"></div>
-    <div class="filter-cap"><span>שורש</span></div>
-    <div class="filter" id="chRoots"></div>
-    <div class="filter-cap"><span>סוג אקורד</span></div>
-    <div class="filter" id="chTypes"></div>
+    <div class="chpick">
+      <div class="toggle sm" id="chPickSeg" role="tablist" aria-label="בחירת אקורד">
+        <button data-p="common" class="on">נפוצים</button>
+        <button data-p="all">כל האקורדים</button>
+        <button data-p="build">שורש וסוג</button>
+      </div>
+      <small>לחיצה על אקורד מנגנת אותו</small>
+    </div>
+    <div class="pick" data-pick="common"><div class="cgrid" id="quickChords"></div></div>
+    <div class="pick" data-pick="all"><div class="ctable" id="allChords"></div></div>
+    <div class="pick" data-pick="build">
+      <div class="filter-cap"><span>שורש</span></div>
+      <div class="filter" id="chRoots"></div>
+      <div class="filter-cap"><span>סוג אקורד</span></div>
+      <div class="filter" id="chTypes"></div>
+    </div>
     <div class="posnav">
       <div class="arrows" dir="ltr">
         <button class="posbtn" id="posPrev" aria-label="צורה נמוכה יותר בצוואר" title="צורה קודמת (מקש ←)">&lt;</button>
@@ -442,7 +470,8 @@
     </div>
     <div class="prog">
       <div class="filter-cap"><span>רצף אקורדים</span></div>
-      <div class="prog-items" id="progItems"></div>
+      <input id="progText" class="prog-text" dir="ltr" spellcheck="false" autocomplete="off" placeholder="C, G, Am, F" aria-label="רצף אקורדים, מופרד בפסיקים">
+      <div class="prog-now" id="progNow"></div>
       <div class="prog-ctl">
         <button class="startbtn" id="progPlay">▶ נגנו את הרצף</button>
         <button class="ghostbtn" id="progAdd">+ הוסיפו את האקורד הנוכחי</button>
@@ -560,7 +589,7 @@
     const hi = Math.min(FRETS, cfg.hi == null ? FRETS : cfg.hi);
     const strings = (cfg.strings ? [...cfg.strings] : [0, 1, 2, 3, 4, 5]).filter(s => s >= 0 && s < tuning.length).sort();
     return { tuning, lo, hi, strings, pool: cfg.pool === 'all' ? 'all' : 'nat', choices: cfg.choices || 0,
-             intervals: cfg.intervals || null, weightPc: cfg.weightPc || null, weightPos: cfg.weightPos || null };
+             intervals: cfg.intervals || null, pcs: Array.isArray(cfg.pcs) ? cfg.pcs.map(mod12) : null, weightPc: cfg.weightPc || null, weightPos: cfg.weightPos || null };
   }
   // Every place a pitch class sounds within the allowed strings and frets (open strings included when lo = 0).
   function positionsOf(pc, cfg){
@@ -571,7 +600,7 @@
   }
   function poolPcs(cfg){
     const c = normCfg(cfg);
-    return (c.pool === 'all' ? ALL_PCS : NATURAL_PCS).filter(pc => positionsOf(pc, c).length > 0);
+    return (c.pcs || (c.pool === 'all' ? ALL_PCS : NATURAL_PCS)).filter(pc => positionsOf(pc, c).length > 0);
   }
 
   /* ---------- Octaves ---------- */
@@ -631,7 +660,7 @@
   }
   function choicesFor(pc, cfg, rng = Math.random){
     const c = normCfg(cfg);
-    const pool = c.pool === 'all' ? ALL_PCS.slice() : NATURAL_PCS.slice();
+    const pool = c.pcs ? c.pcs.slice() : c.pool === 'all' ? ALL_PCS.slice() : NATURAL_PCS.slice();
     if (!pool.includes(pc)) pool.push(pc);
     let list = pool;
     if (c.choices && c.choices < pool.length){
@@ -760,7 +789,25 @@
     }).sort((a, b) => a.lo - b.lo || a.hi - b.hi);
   }
 
-  return { chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+  /* ---------- Chord names ---------- */
+  // "Am", "F#m7", "Bbmaj7", "Csus4", "לה m", "Sol7" -> { root, sym } ; null if not understood
+  const CHORD_SYMS = ['maj7', 'sus2', 'sus4', 'dim', 'aug', 'm7', '7', '5', 'm', ''];
+  const SYM_ALIASES = { 'min':'m', '-':'m', 'M7':'maj7', 'Δ':'maj7', '°':'dim', '+':'aug', 'מינור':'m', 'מז׳ור':'', "מז'ור":'' };
+  function parseChordName(str){
+    if (typeof str !== 'string') return null;
+    let t = str.replace(/\s+/g, '');
+    if (!t) return null;
+    for (const [a, b] of Object.entries(SYM_ALIASES)) if (t.endsWith(a) && a){ t = t.slice(0, -a.length) + b; break; }
+    for (const sym of CHORD_SYMS){
+      if (sym && !t.endsWith(sym)) continue;
+      const base = sym ? t.slice(0, -sym.length) : t;
+      const root = pcFromName(base);
+      if (root != null) return { root, sym };
+    }
+    return null;
+  }
+
+  return { parseChordName, CHORD_SYMS, chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
            pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
            choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
 });
@@ -824,6 +871,7 @@ const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) |
   if (Number.isInteger(P.bpm) && P.bpm >= 40 && P.bpm <= 260) state.bpm = P.bpm;
   if (ok(P.octOnly, 'boolean')) state.octOnly = P.octOnly;
   if (ok(P.chAll, 'boolean')) state.chAll = P.chAll;
+  if (['common','all','build'].includes(P.chPick)) state.chPick = P.chPick;
   if (ok(P.boxPaint, 'boolean')) state.boxPaint = P.boxPaint;
   if (ok(P.above, 'boolean')) state.above = P.above;
   if (ok(P.vertical, 'boolean')) state.vertical = P.vertical;
@@ -838,7 +886,7 @@ function savePrefs(){
     const inCh = state.mode === 'chords';
     const d = { v2:true, nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
       view: inCh ? (state.exView || 'all') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
-      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, boxPaint:state.boxPaint, above:$('above').checked, vertical:state.vertical,
+      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, chPick:state.chPick || 'common', boxPaint:state.boxPaint, above:$('above').checked, vertical:state.vertical,
       acc:state.acc, fretLo:state.fretLo, fretHi:state.fretHi, filter:[...state.filter] };
     if (typeof oct !== 'undefined') Object.assign(d, { octPc:oct.pc, octRules:[...oct.rules] });
     if (typeof pr !== 'undefined') Object.assign(d, { prType:pr.type, prPool:pr.pool, prDiff:pr.diff, prSmart:pr.smart, prTimed:pr.timed, prStrings:[...pr.strings] });
@@ -2008,7 +2056,12 @@ function paintHeat(){
 const QUICK = [[0,'ch_maj'],[7,'ch_maj'],[2,'ch_maj'],[9,'ch_maj'],[4,'ch_maj'],[5,'ch_maj'],
                [9,'ch_min'],[4,'ch_min'],[2,'ch_min'],[11,'ch_min'],
                [4,'ch_7'],[9,'ch_7'],[2,'ch_7'],[7,'ch_7'],[11,'ch_7'],[0,'ch_maj7'],[9,'ch_m7']];
-const chLabel = (root, key) => nmH(root) + (SCALES[key].sym ? `<small class="sym" dir="ltr">${SCALES[key].sym}</small>` : '');
+function chLabel(root, key){            // chord name: letter + symbol (Em, G7); Hebrew name small when both are shown
+  const sym = SCALES[key].sym;
+  if (state.nota === 'both') return `<bdi dir="ltr">${EN[root]}${sym}</bdi><small class="en">(${HE[root]})</small>`;
+  if (state.nota === 'he') return HE[root] + (sym ? ` <bdi dir="ltr" class="sym">${sym}</bdi>` : '');
+  return `<bdi dir="ltr">${(state.nota === 'lt' ? LT : EN)[root]}${sym}</bdi>`;
+}
 const PG_KEY = 'guitarNeck.prog.v1';
 const PG_PRESETS = [
   { name:'פופ: C G Am F', items:[[0,'ch_maj'],[7,'ch_maj'],[9,'ch_min'],[5,'ch_maj']] },
@@ -2045,27 +2098,46 @@ function voicingFor(root, key){
   const v = Theory.chordVoicings(root, SCALES[key].ints)[0];
   return v ? v.frets.map((f, s) => f == null ? null : { s, f, m: OPEN[s] + f }).filter(Boolean) : [];
 }
+function chordBtn(r, k){
+  const b = document.createElement('button');
+  b.className = 'cbtn' + (r === state.root && k === state.chord ? ' on' : '');
+  b.innerHTML = chLabel(r, k);
+  b.onclick = () => { stopPlay(); selectChord(r, k, true); };
+  return b;
+}
 function fillQuick(){
+  const pick = state.chPick || 'common';
+  $('chordPanel').dataset.pick = pick;
+  [...$('chPickSeg').children].forEach(b => b.classList.toggle('on', b.dataset.p === pick));
   const Q = $('quickChords'); Q.innerHTML = '';
-  for (const [r, k] of QUICK){
-    const b = document.createElement('button');
-    b.className = 'chip' + (r === state.root && k === state.chord ? ' on' : '');
-    b.innerHTML = chLabel(r, k);
-    b.onclick = () => { stopPlay(); selectChord(r, k, true); };
-    Q.appendChild(b);
+  for (const [r, k] of QUICK) Q.appendChild(chordBtn(r, k));
+  const A = $('allChords'); A.innerHTML = '';
+  if (pick !== 'all') return;
+  for (const o of $('chordSel').options){
+    const h = document.createElement('div'); h.className = 'rh'; h.textContent = o.textContent; A.appendChild(h);
+    for (let r = 0; r < 12; r++) A.appendChild(chordBtn(r, o.value));
   }
 }
+$('chPickSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; state.chPick = b.dataset.p; fillQuick(); savePrefs(); });
+const SYM_KEY = Object.fromEntries(Object.entries(SCALES).filter(([, v]) => v.chord).map(([k, v]) => [v.sym, k]));
+const progToText = items => items.map(([r, k]) => EN[r] + SCALES[k].sym).join(', ');
+let progBad = [];
+function parseProg(text){
+  const items = [], bad = [];
+  for (const tok of text.split(/[,،\n]+/)){
+    if (!tok.trim()) continue;
+    const c = Theory.parseChordName(tok);
+    if (c && SYM_KEY[c.sym] != null) items.push([c.root, SYM_KEY[c.sym]]); else bad.push(tok.trim());
+  }
+  return { items, bad };
+}
 function fillProg(){
-  const I = $('progItems'); I.innerHTML = '';
-  if (!PG.items.length) I.innerHTML = '<span class="prog-empty">הרצף ריק: בחרו אקורד ולחצו "הוסיפו לרצף", או טענו רצף שמור</span>';
-  PG.items.forEach(([r, k], i) => {
-    const c = document.createElement('span');
-    c.className = 'pchip' + (progRun && progRun.i === i ? ' now' : '');
-    c.innerHTML = `<button class="pl">${chLabel(r, k)}</button><button class="x" aria-label="הסרה">×</button>`;
-    c.querySelector('.pl').onclick = () => { if (!progRun) selectChord(r, k, true); };
-    c.querySelector('.x').onclick = () => { PG.items.splice(i, 1); savePG(); if (progRun && !PG.items.length) stopPlay(); fillProg(); };
-    I.appendChild(c);
-  });
+  const T = $('progText');
+  if (document.activeElement !== T) T.value = progToText(PG.items);
+  const N = $('progNow');
+  if (progRun && progRun.i >= 0) N.innerHTML = `עכשיו: <b>${chLabel(PG.items[progRun.i][0], PG.items[progRun.i][1])}</b> (${progRun.i + 1} מתוך ${PG.items.length})`;
+  else if (progBad.length) N.innerHTML = `<span class="bad">לא הבנתי: ${progBad.map(x => x.replace(/[<>&]/g, '')).join(', ')}</span>. דוגמאות: C, Am, F#m7, Bbmaj7, G7, Dsus4`;
+  else N.textContent = PG.items.length ? `${PG.items.length} אקורדים` : 'כתבו אקורדים מופרדים בפסיקים, למשל C, G, Am, F';
   $('progPlay').innerHTML = progRun ? '■ עצרו' : '▶ נגנו את הרצף';
   $('progPlay').disabled = !PG.items.length;
   $('progBpc').value = PG.bpc;
@@ -2102,8 +2174,16 @@ function progBeat(t){
   P.beat++;
 }
 $('progPlay').addEventListener('click', () => progRun ? stopPlay() : startProg());
-$('progAdd').addEventListener('click', () => { PG.items.push([state.root, state.chord]); savePG(); fillProg(); });
-$('progClear').addEventListener('click', () => { stopPlay(); PG.items = []; savePG(); fillProg(); });
+$('progAdd').addEventListener('click', () => { PG.items.push([state.root, state.chord]); progBad = []; savePG(); fillProg(); });
+$('progText').addEventListener('input', e => {
+  const r = parseProg(e.target.value);
+  PG.items = r.items; progBad = r.bad; savePG();
+  if (progRun && !PG.items.length) stopPlay();
+  if (progRun) progRun.i = Math.min(progRun.i, PG.items.length - 1);
+  fillProg();
+});
+$('progText').addEventListener('blur', () => { progBad.length || fillProg(); });
+$('progClear').addEventListener('click', () => { stopPlay(); PG.items = []; progBad = []; savePG(); fillProg(); });
 $('progBpc').addEventListener('change', e => { PG.bpc = +e.target.value; savePG(); });
 $('progSave').addEventListener('click', () => {
   if (!PG.items.length) return;
@@ -2144,8 +2224,28 @@ const LESSONS = [
     text: () => `<p>♯ (דיאז) הוא סריג אחד למעלה, ♭ (במול) הוא סריג אחד למטה. לכן לכל תו שבין שני תווים טבעיים יש שני שמות: ${nH(1)} הוא גם ${flatH(1)}, ו־${nH(10)} הוא גם ${flatH(10)}.</p>
       <p>בין ${nH(4)}–${nH(5)} ובין ${nH(11)}–${nH(0)} אין כזה, כי הם צמודים. בתרגול: כל 12 התווים בסריגים 0–5.</p>`,
     demo: () => { const m = []; for (const s of ALL6) for (let f = 0; f <= 5; f++) if (!Theory.isNatural(Theory.pcAt(s, f))) m.push([s, f, 'demo']); return m; } },
+  { id:'l5', title:'מרווחים', short:'צורות קבועות בין שני תווים: קוורטה, קווינטה, טרצה, אוקטבה',
+    cfg:{ strings:ALL6, lo:0, hi:7, pool:'all' }, types:['interval'], maxAvg:6,
+    text: () => `<p>מרווח הוא המרחק בין שני תווים, בחצאי טונים (סריג אחד = חצי טון). על הגיטרה לכל מרווח יש צורה קבועה:</p>
+      <ul><li>קוורטה (5): אותו סריג, מיתר אחד למעלה.</li>
+      <li>קווינטה (7): מיתר אחד למעלה ו־2 סריגים קדימה. זו הצורה של פאוור קורד.</li>
+      <li>טרצה גדולה (4): מיתר אחד למעלה וסריג אחד אחורה. טרצה קטנה (3): מיתר אחד למעלה ו־2 סריגים אחורה.</li>
+      <li>אוקטבה (12): שני מיתרים למעלה ו־2 סריגים קדימה.</li></ul>
+      <p>מיתר 2 מכוון חצי טון אחרת: כשעוברים ממיתר 3 למיתר 2 מוסיפים סריג אחד. בהדגמה: ${nH(9)} על מיתר 6 ומסביבו הקוורטה, הקווינטה, הטרצה והאוקטבה שלו.</p>`,
+    demo: () => [[0, 5, 'reveal'], [1, 5, 'demo'], [1, 7, 'demo'], [1, 4, 'demo'], [2, 7, 'demo']] },
+  { id:'l6', title:'פנטטוני מינור: תיבה 1', short:'הסולם הראשון של כל גיטריסט, בלה מינור בסריגים 5–8',
+    cfg:{ strings:ALL6, lo:5, hi:8, pcs:[9, 0, 2, 4, 7] }, types:['find', 'findAll', 'guess'], maxAvg:4,
+    text: () => `<p>לה מינור פנטטוני הוא חמישה תווים: ${nH(9)} ${nH(0)} ${nH(2)} ${nH(4)} ${nH(7)}. בסריגים 5–8 הם יוצרים את "תיבה 1": שני תווים על כל מיתר.</p>
+      <p>השורש ${nH(9)} נמצא בסריג 5 על מיתרים 6 ו־1, ובסריג 7 על מיתר 4. זו התיבה שממנה מתחילים כמעט כל סולו רוק ובלוז.</p>
+      <p>בתרגול: רק חמשת התווים האלה, רק בסריגים 5–8. בטאב "צוואר וסולמות" אפשר לראות את חמש התיבות.</p>`,
+    demo: () => { const m = []; for (const s of ALL6) for (let f = 5; f <= 8; f++){ const pc = Theory.pcAt(s, f); if ([9, 0, 2, 4, 7].includes(pc)) m.push([s, f, pc === 9 ? 'reveal' : 'demo']); } return m; } },
+  { id:'l7', title:'סולם מז׳ור', short:'דו מז׳ור בתיבה אחת, והמינור שמסתתר בו',
+    cfg:{ strings:ALL6, lo:7, hi:10, pcs:[0, 2, 4, 5, 7, 9, 11] }, types:['find', 'findAll', 'guess'], maxAvg:4,
+    text: () => `<p>סולם מז׳ור בנוי מהצעדים טון, טון, חצי, טון, טון, טון, חצי. דו מז׳ור הוא בדיוק שבעת התווים הטבעיים.</p>
+      <p>בסריגים 7–10 יש תיבה שלמה של דו מז׳ור, עם השורש ${nH(0)} בסריג 8 על מיתרים 6 ו־1. לה מינור טבעי משתמש באותם תווים בדיוק, רק מתחיל מ־${nH(9)}: זה "המינור המקביל".</p>`,
+    demo: () => { const m = []; for (const s of ALL6) for (let f = 7; f <= 10; f++){ const pc = Theory.pcAt(s, f); if (Theory.isNatural(pc)) m.push([s, f, pc === 0 ? 'reveal' : 'demo']); } return m; } },
 ];
-const SOON = ['מרווחים', 'פנטטוני: תיבות 1–5 ובלוז', 'סולם מז׳ור ומודוסים', 'אקורדים: פתוחים, בארה ו־CAGED', 'טריאדות והיפוכים', 'תווי אקורד ושמיעה'];
+const SOON = ['אקורדים: פתוחים, בארה ו־CAGED', 'טריאדות והיפוכים', 'תווי אקורד ושמיעה'];
 const LESSON_Q = 12, passNeed = () => Math.ceil(LESSON_Q * 0.9);
 
 function loadLearn(){
@@ -2269,7 +2369,7 @@ function fillLearn(){
         `<span class="ln-num">${i + 1}</span><h3>${L.title}</h3><p>${L.short}</p><div class="ln-meta"><span>${status}</span></div>`,
         open ? () => { unlock(); lnUi.view = 'lesson'; lnUi.lesson = L; fillLearn(); showDemo(L); } : null));
     });
-    SOON.forEach((t, i) => grid.appendChild(card('soon', `<span class="ln-num">${LESSONS.length + i + 1}</span><h3>${t}</h3><div class="ln-meta"><span>בקרוב</span></div>`)));
+    SOON.forEach((t, i) => grid.appendChild(card('soon', `<span class="ln-num">${LESSONS.length + i + 1}</span><h3>${t}</h3><div class="ln-meta"><span>עוד לא מוכן, בבנייה</span></div>`)));
     P.appendChild(grid);
   } else if (lnUi.view === 'lesson'){
     const L = lnUi.lesson, i = LESSONS.indexOf(L);

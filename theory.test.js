@@ -254,3 +254,32 @@ test('weighted pick favours heavier items', () => {
   }
   assert.ok(seen[7] > 500);
 });
+
+test('a custom note set (a scale) limits questions and answer choices', () => {
+  const rng = seeded(13), pent = [9, 0, 2, 4, 7];        // A minor pentatonic
+  for (let i = 0; i < 100; i++){
+    const g = T.makeExercise('guess', { lo:5, hi:8, pcs:pent, choices:4 }, rng);
+    assert.ok(pent.includes(g.pc)); assert.ok(g.choices.every(pc => pent.includes(pc)));
+    const f = T.makeExercise('find', { lo:5, hi:8, pcs:pent }, rng);
+    assert.ok(pent.includes(f.pc)); assert.ok(f.targets.every(t => t.f >= 5 && t.f <= 8));
+  }
+});
+
+test('chord names are parsed from text', () => {
+  const P = x => { const r = T.parseChordName(x); return r && NAMES[r.root] + '|' + r.sym; };
+  assert.equal(P('C'), 'C|');
+  assert.equal(P('Am'), 'A|m');
+  assert.equal(P('F#m7'), 'F#|m7');
+  assert.equal(P('Bbmaj7'), 'A#|maj7');
+  assert.equal(P('Ebm'), 'D#|m');
+  assert.equal(P('Csus4'), 'C|sus4');
+  assert.equal(P('Gdim'), 'G|dim');
+  assert.equal(P('E5'), 'E|5');
+  assert.equal(P(' G7 '), 'G|7');
+  assert.equal(P('Amin'), 'A|m');
+  assert.equal(P('לה m'), 'A|m');
+  assert.equal(P('סול7'), 'G|7');
+  assert.equal(P('Do'), 'C|');
+  assert.equal(P('H7'), null);
+  assert.equal(P('C/E'), null);
+});
