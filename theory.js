@@ -45,7 +45,8 @@
     const lo = Math.max(0, cfg.lo == null ? 0 : cfg.lo);
     const hi = Math.min(FRETS, cfg.hi == null ? FRETS : cfg.hi);
     const strings = (cfg.strings ? [...cfg.strings] : [0, 1, 2, 3, 4, 5]).filter(s => s >= 0 && s < tuning.length).sort();
-    return { tuning, lo, hi, strings, pool: cfg.pool === 'all' ? 'all' : 'nat', choices: cfg.choices || 0 };
+    return { tuning, lo, hi, strings, pool: cfg.pool === 'all' ? 'all' : 'nat', choices: cfg.choices || 0,
+             intervals: cfg.intervals || null, weightPc: cfg.weightPc || null, weightPos: cfg.weightPos || null };
   }
   // Every place a pitch class sounds within the allowed strings and frets (open strings included when lo = 0).
   function positionsOf(pc, cfg){
@@ -87,8 +88,33 @@
     return out;
   }
 
+  /* ---------- Intervals ---------- */
+  const INTERVALS = [
+    { semi:1,  he:'סקונדה קטנה',  sym:'m2' }, { semi:2,  he:'סקונדה גדולה', sym:'M2' },
+    { semi:3,  he:'טרצה קטנה',    sym:'m3' }, { semi:4,  he:'טרצה גדולה',   sym:'M3' },
+    { semi:5,  he:'קוורטה',        sym:'P4' }, { semi:6,  he:'טריטון',        sym:'TT' },
+    { semi:7,  he:'קווינטה',       sym:'P5' }, { semi:8,  he:'סקסטה קטנה',   sym:'m6' },
+    { semi:9,  he:'סקסטה גדולה',  sym:'M6' }, { semi:10, he:'ספטימה קטנה',  sym:'m7' },
+    { semi:11, he:'ספטימה גדולה', sym:'M7' }, { semi:12, he:'אוקטבה',        sym:'P8' },
+  ];
+  const EASY_INTERVALS = [3, 4, 5, 7, 12];
+
   /* ---------- Exercises ---------- */
   const pick = (arr, rng) => arr[Math.floor(rng() * arr.length) % arr.length];
+  // Weighted pick: items with a larger weight come up more often (used to repeat what the player gets wrong).
+  function pickWeighted(arr, weight, rng){
+    if (!weight) return pick(arr, rng);
+    const w = arr.map(x => Math.max(0.0001, weight(x)));
+    let r = rng() * w.reduce((a, b) => a + b, 0);
+    for (let i = 0; i < arr.length; i++){ r -= w[i]; if (r < 0) return arr[i]; }
+    return arr[arr.length - 1];
+  }
+  const inCfg = (c, p) => c.strings.includes(p.s) && p.f >= c.lo && p.f <= c.hi;
+  function allowedSpots(c){
+    const out = [];
+    for (const s of c.strings) for (let f = c.lo; f <= c.hi; f++) out.push({ s, f });
+    return out;
+  }
   function choicesFor(pc, cfg, rng = Math.random){
     const c = normCfg(cfg);
     const pool = c.pool === 'all' ? ALL_PCS.slice() : NATURAL_PCS.slice();
@@ -102,19 +128,55 @@
     return list.sort((a, b) => a - b);
   }
   // type: 'find' (tap one position), 'findAll' (tap every position), 'guess' (name the marked position).
+  // 'octave': a marked note, find its octave on a named string. 'interval': a marked note, find the interval above it.
   function makeExercise(type, cfg, rng = Math.random, prev = null){
     const c = normCfg(cfg);
     const pcs = poolPcs(c);
     if (!pcs.length) return null;
+    const notPrev = list => prev && prev.pos && list.length > 1 ? list.filter(p => key(p) !== key(prev.pos)) : list;
     if (type === 'guess'){
       let spots = [];
       for (const pc of pcs) spots = spots.concat(positionsOf(pc, c));
-      if (prev && prev.pos && spots.length > 1) spots = spots.filter(p => key(p) !== key(prev.pos));
-      const pos = pick(spots, rng), pc = pcAt(pos.s, pos.f, c.tuning);
+      spots = notPrev(spots);
+      const pos = pickWeighted(spots, c.weightPos, rng), pc = pcAt(pos.s, pos.f, c.tuning);
       return { type, pc, pos, choices: choicesFor(pc, c, rng) };
     }
+    if (type === 'octave'){
+      const spots = [];
+      for (const p of allowedSpots(c)){
+        if (!pcs.includes(pcAt(p.s, p.f, c.tuning))) continue;
+        const byString = {};
+        for (const q of allowedSpots(c)) if (q.s !== p.s && isOctave(p, q, c.tuning)) (byString[q.s] = byString[q.s] || []).push(q);
+        const strs = Object.keys(byString);
+        if (strs.length) spots.push({ p, byString, strs });
+      }
+      if (!spots.length) return null;
+      const list = notPrev(spots.map(x => x.p));
+      const pos = pickWeighted(list, c.weightPos, rng);
+      const sp = spots.find(x => key(x.p) === key(pos));
+      const string = +pick(sp.strs, rng);
+      return { type, pc: pcAt(pos.s, pos.f, c.tuning), pos, string, targets: sp.byString[string] };
+    }
+    if (type === 'interval'){
+      const semis = c.intervals || (c.choices ? EASY_INTERVALS : INTERVALS.map(i => i.semi));
+      const spots = [];
+      for (const p of allowedSpots(c)){
+        if (!pcs.includes(pcAt(p.s, p.f, c.tuning))) continue;
+        const m = midiAt(p.s, p.f, c.tuning), ok = [];
+        for (const semi of semis){
+          const t = allowedSpots(c).filter(q => midiAt(q.s, q.f, c.tuning) === m + semi);
+          if (t.length) ok.push({ semi, targets: t });
+        }
+        if (ok.length) spots.push({ p, ok });
+      }
+      if (!spots.length) return null;
+      const pos = pickWeighted(notPrev(spots.map(x => x.p)), c.weightPos, rng);
+      const opt = pick(spots.find(x => key(x.p) === key(pos)).ok, rng);
+      const info = INTERVALS.find(i => i.semi === opt.semi);
+      return { type, pos, semi: opt.semi, name: info.he, sym: info.sym, pc: mod12(midiAt(pos.s, pos.f, c.tuning) + opt.semi), targets: opt.targets };
+    }
     const cands = prev && pcs.length > 1 ? pcs.filter(p => p !== prev.pc) : pcs;
-    const pc = pick(cands, rng);
+    const pc = pickWeighted(cands, c.weightPc, rng);
     return { type: type === 'findAll' ? 'findAll' : 'find', pc, targets: positionsOf(pc, c) };
   }
   const isTarget = (ex, pos) => ex.targets.some(t => t.s === pos.s && t.f === pos.f);
@@ -184,7 +246,7 @@
     }).sort((a, b) => a.lo - b.lo || a.hi - b.hi);
   }
 
-  return { chordVoicings, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
+  return { chordVoicings, INTERVALS, EASY_INTERVALS, pickWeighted, STANDARD, FRETS, NATURAL_PCS, ALL_PCS, mod12, isNatural, stringNumber, stringIndex, midiAt, pcAt, key,
            pcFromName, normCfg, positionsOf, poolPcs, OCTAVE_RULES, ruleOffset, semitones, isOctave, octaveLinks,
            choicesFor, makeExercise, checkFind, checkFindAll, checkGuess };
 });

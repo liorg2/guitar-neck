@@ -202,3 +202,55 @@ test('every shape is a valid voicing of the chord', () => {
     for (let i = 1; i < vs.length; i++) assert.ok(vs[i].lo >= vs[i - 1].lo, 'sorted by position');
   }
 });
+
+test('octave exercise: targets are octaves of the marked note on the named string', () => {
+  const rng = seeded(21);
+  for (let i = 0; i < 200; i++){
+    const cfg = { lo:0, hi: 3 + (i % 10), strings:[0,1,2,3,4,5], pool: i % 2 ? 'all' : 'nat' };
+    const ex = T.makeExercise('octave', cfg, rng);
+    assert.ok(ex.targets.length > 0);
+    assert.notEqual(ex.string, ex.pos.s);
+    for (const t of ex.targets){
+      assert.equal(t.s, ex.string);
+      assert.ok(T.isOctave(ex.pos, t));
+      assert.ok(t.f >= cfg.lo && t.f <= cfg.hi);
+      assert.equal(T.checkFind(ex, t), true);
+    }
+    // the same note on a different string is not accepted
+    const other = T.positionsOf(ex.pc, cfg).find(p => p.s !== ex.string && p.s !== ex.pos.s);
+    if (other) assert.equal(T.checkFind(ex, other), false);
+  }
+});
+
+test('interval exercise: target is exactly the interval above the marked note', () => {
+  const rng = seeded(8);
+  for (let i = 0; i < 200; i++){
+    const easy = i % 2 === 0;
+    const cfg = { lo:0, hi:7, pool:'all', choices: easy ? 4 : 0 };
+    const ex = T.makeExercise('interval', cfg, rng);
+    if (easy) assert.ok(T.EASY_INTERVALS.includes(ex.semi));
+    for (const t of ex.targets){
+      assert.equal(T.semitones(ex.pos, t), ex.semi);
+      assert.equal(T.pcAt(t.s, t.f), ex.pc);
+    }
+    assert.equal(T.INTERVALS.find(x => x.semi === ex.semi).he, ex.name);
+  }
+  // fixed case: C on string 5 fret 3, major third -> E (string 4 fret 2 or string 5 fret 7)
+  const ex = T.makeExercise('interval', { lo:3, hi:3, strings:[1], pool:'all', intervals:[4] }, Math.random);
+  assert.equal(ex, null);   // E is not reachable inside fret 3 on string 5 only
+  const ex2 = T.makeExercise('interval', { lo:2, hi:7, strings:[1, 2], pool:'nat', intervals:[4] }, () => 0);
+  assert.equal(T.semitones(ex2.pos, ex2.targets[0]), 4);
+});
+
+test('weighted pick favours heavier items', () => {
+  const rng = seeded(4), counts = { a:0, b:0 };
+  for (let i = 0; i < 2000; i++) counts[T.pickWeighted(['a', 'b'], x => x === 'a' ? 9 : 1, rng)]++;
+  assert.ok(counts.a > counts.b * 5);
+  // smart practice: a note with many mistakes comes up more often in find exercises
+  const seen = {};
+  for (let i = 0; i < 1000; i++){
+    const ex = T.makeExercise('find', { lo:0, hi:12, weightPc: pc => pc === 7 ? 20 : 1 }, rng);
+    seen[ex.pc] = (seen[ex.pc] || 0) + 1;
+  }
+  assert.ok(seen[7] > 500);
+});

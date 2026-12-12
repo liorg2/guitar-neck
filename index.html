@@ -166,6 +166,7 @@
     .toggle button{padding:4px 8px;font-size:13px}
     .brand{flex-wrap:wrap;row-gap:8px}
     .knobs{grid-template-columns:1fr 1fr}
+    body.practice .knobs.pr-knobs{grid-template-columns:1fr 1fr}
     .q-prompt{font-size:19px}
   }
   /* ---------- Modes: explore / practice ---------- */
@@ -182,6 +183,11 @@
   .posbtn:hover:not(:disabled){border-color:var(--text)}
   .posbtn:disabled{opacity:.3;cursor:default}
   #posLbl{min-width:200px;text-align:center;font-weight:500;font-size:14px}
+  .boxlegend{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .boxlegend:empty{display:none}
+  .boxlegend button{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:transparent;color:var(--text);border-radius:999px;padding:3px 10px 3px 8px;font-size:12px;cursor:pointer}
+  .boxlegend button.on{border-color:var(--text);background:#ffffff14}
+  .boxlegend button i{width:14px;height:14px;border-radius:4px}
   .note.mute{opacity:1;background:transparent;color:#ff8a8a;box-shadow:none;font-size:18px;font-weight:700}
   body.chords.chshape .fretrow,body.chords.chshape .viewrow{display:none}
   body.chords .chordpanel{display:block}
@@ -225,6 +231,12 @@
   .q-stats{display:flex;gap:14px;font-size:13px;color:var(--muted)}
   .q-stats b{color:var(--text);font-size:16px;margin-inline-end:4px}
   .neck.practice .cell{cursor:crosshair}
+  body.practice .knobs.pr-knobs{grid-template-columns:repeat(3,1fr)}
+  .q-timer{font-family:"Secular One",Rubik,sans-serif;font-size:26px;min-width:64px;text-align:center;color:var(--enamel)}
+  .q-timer.low{color:#ff8a8a}
+  .startbtn{border:0;border-radius:12px;padding:10px 20px;background:var(--enamel);color:var(--ink);font-size:16px;font-weight:700;cursor:pointer}
+  #qHeat[aria-pressed="true"]{border-color:var(--text);background:#ffffff14}
+  .note.pr-start{opacity:1;box-shadow:0 0 0 3px #fff,0 0 16px #ffffff88}
   @media (hover:hover){ .neck.practice .cell:hover .note.hidden{opacity:.28;background:#fff;color:transparent;box-shadow:none} }
   .note.pr-ok{opacity:1;box-shadow:0 0 0 3px #5fe39a,0 0 14px #5fe39a88}
   .note.pr-bad{opacity:1;background:#d93b40;color:#fff;box-shadow:0 0 0 3px #ff9a9a;animation:shake .3s}
@@ -270,10 +282,26 @@
       <label class="knob sc-only"><span>סולם</span>
         <select id="scaleSel">
           <option value="none">ללא – כל התווים</option>
-          <option value="major">מז׳ור – דו רה מי</option>
-          <option value="minor" selected>פנטטוני מינור</option>
-          <option value="majorPent">פנטטוני מז׳ור</option>
-          <option value="blues">בלוז</option>
+          <optgroup label="בסיסיים">
+            <option value="major">מז׳ור – דו רה מי</option>
+            <option value="minor" selected>פנטטוני מינור</option>
+            <option value="majorPent">פנטטוני מז׳ור</option>
+            <option value="blues">בלוז</option>
+            <option value="majorBlues">בלוז מז׳ורי</option>
+          </optgroup>
+          <optgroup label="מינור">
+            <option value="natMinor">מינור טבעי (אאולי)</option>
+            <option value="harmMinor">מינור הרמוני</option>
+            <option value="melMinor">מינור מלודי</option>
+          </optgroup>
+          <optgroup label="מודוסים">
+            <option value="dorian">דורי</option>
+            <option value="phrygian">פריגי</option>
+            <option value="lydian">לידי</option>
+            <option value="mixolydian">מיקסולידי</option>
+            <option value="locrian">לוקרי</option>
+            <option value="phrygDom">פריגי דומיננטי (חיג׳אז)</option>
+          </optgroup>
         </select>
       </label>
       <label class="knob ch-only"><span>אקורד</span>
@@ -301,6 +329,8 @@
           <option value="find">מצאו את התו</option>
           <option value="findAll">מצאו את כל המקומות</option>
           <option value="guess">איזה תו זה?</option>
+          <option value="octave">השלימו את האוקטבה</option>
+          <option value="interval">מרווחים</option>
         </select>
       </label>
       <label class="knob"><span>תווים</span>
@@ -308,6 +338,12 @@
       </label>
       <label class="knob"><span>רמה</span>
         <select id="prDiff"><option value="easy">קל</option><option value="hard">קשה</option></select>
+      </label>
+      <label class="knob"><span>סדר השאלות</span>
+        <select id="prSmart"><option value="1">חכם: יותר ממה שטעיתם</option><option value="0">אקראי</option></select>
+      </label>
+      <label class="knob"><span>אתגר מהירות</span>
+        <select id="prTimed"><option value="0">בלי שעון</option><option value="30">30 שניות</option><option value="60">60 שניות</option><option value="120">120 שניות</option></select>
       </label>
       <div class="knob"><span>מיתרים</span><div class="strsel" id="prStrings" role="group" aria-label="מיתרים לתרגול"></div></div>
     </div>
@@ -321,6 +357,7 @@
         <div class="switches">
           <label class="sw-lbl sc-only"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
           <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
+          <label class="sw-lbl sc-only"><input type="checkbox" id="boxPaint" checked>צבע לכל תיבה</label>
           <label class="sw-lbl sc-only"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
           <label class="sw-lbl"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
           <div class="viewrow">
@@ -377,7 +414,10 @@
       <div class="q-msg" id="qMsg"></div>
     </div>
     <div class="q-side">
+      <div class="q-timer" id="qTimer" hidden></div>
+      <button class="startbtn" id="qStart" hidden>התחילו</button>
       <div class="q-stats" id="qStats"></div>
+      <button class="ghostbtn" id="qHeat" aria-pressed="false">מפת חוזק</button>
       <button class="ghostbtn" id="qSkip">דלג</button>
       <button class="ghostbtn" id="qReset">אפס ניקוד</button>
     </div>
@@ -401,6 +441,7 @@
     <span><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
     <span><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
     <span><i class="sw" style="background:#9aa;opacity:.22"></i>מחוץ לסולם</span>
+    <span class="boxlegend" id="boxLegend"></span>
   </div>
 </div>
 
@@ -415,6 +456,16 @@ const SCALES = {
   minor:    { ints:[0,3,5,7,10],     nps:2, name:'פנטטוני מינור' },
   majorPent:{ ints:[0,2,4,7,9],      nps:2, name:'פנטטוני מז׳ור' },
   blues:    { ints:[0,3,5,6,7,10],   base:'minor', name:'בלוז' },
+  majorBlues:{ ints:[0,2,3,4,7,9],    base:'majorPent', name:'בלוז מז׳ורי' },
+  natMinor: { ints:[0,2,3,5,7,8,10], nps:3, name:'מינור טבעי (אאולי)' },
+  harmMinor:{ ints:[0,2,3,5,7,8,11], nps:3, name:'מינור הרמוני' },
+  melMinor: { ints:[0,2,3,5,7,9,11], nps:3, name:'מינור מלודי' },
+  dorian:   { ints:[0,2,3,5,7,9,10], nps:3, name:'דורי' },
+  phrygian: { ints:[0,1,3,5,7,8,10], nps:3, name:'פריגי' },
+  lydian:   { ints:[0,2,4,6,7,9,11], nps:3, name:'לידי' },
+  mixolydian:{ ints:[0,2,4,5,7,9,10], nps:3, name:'מיקסולידי' },
+  locrian:  { ints:[0,1,3,5,6,8,10], nps:3, name:'לוקרי' },
+  phrygDom: { ints:[0,1,4,5,7,8,10], nps:3, name:'פריגי דומיננטי (חיג׳אז)' },
   // Chords: same display as scales (chord tones lit, root ringed); no positions
   ch_maj:  { ints:[0,4,7],    chord:true, sym:'',     name:'מז׳ור' },
   ch_min:  { ints:[0,3,7],    chord:true, sym:'m',    name:'מינור' },
@@ -434,8 +485,8 @@ const boxCount = () => { const sc = SCALES[cur()]; return sc && !sc.chord ? (sc.
 const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
-const state = { nota:'he', root:0, scale:'minor', box:0, view:'all', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true, chPos:0, chAll:false };
+const state = { nota:'he', root:0, scale:'minor', box:0, view:'scale', sound:'steel', metro:false,
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true, chPos:0, chAll:false, boxPaint:true };
 
 /* ---------- Saved choices (localStorage) ---------- */
 const PREF_KEY = 'guitarNeck.prefs.v1';
@@ -447,12 +498,13 @@ const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) |
   if (ok(P.scale, 'string')) state.scale = P.scale;        // validated against SCALES once they exist
   if (ok(P.chord, 'string')) state.chord = P.chord;
   if (Number.isInteger(P.box) && P.box >= 0) state.box = P.box;
-  if (['all','scale','box'].includes(P.view)) state.view = P.view;
+  if (P.v2 && ['all','scale','box'].includes(P.view)) state.view = P.view;   // v2: default became 'scale only', older saved views are dropped
   if (['all','scale'].includes(P.chView)) state.chView = P.chView;
   if (ok(P.sound, 'string')) state.sound = P.sound;
   if (Number.isInteger(P.bpm) && P.bpm >= 40 && P.bpm <= 260) state.bpm = P.bpm;
   if (ok(P.octOnly, 'boolean')) state.octOnly = P.octOnly;
   if (ok(P.chAll, 'boolean')) state.chAll = P.chAll;
+  if (ok(P.boxPaint, 'boolean')) state.boxPaint = P.boxPaint;
   if (ok(P.above, 'boolean')) state.above = P.above;
   if (ok(P.vertical, 'boolean')) state.vertical = P.vertical;
   if (['all','nat'].includes(P.acc)) state.acc = P.acc;
@@ -464,12 +516,12 @@ function savePrefs(){
   clearTimeout(prefsTimer);
   prefsTimer = setTimeout(() => {
     const inCh = state.mode === 'chords';
-    const d = { nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
+    const d = { v2:true, nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
       view: inCh ? (state.exView || 'all') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
-      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, above:$('above').checked, vertical:state.vertical,
+      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, boxPaint:state.boxPaint, above:$('above').checked, vertical:state.vertical,
       acc:state.acc, fretLo:state.fretLo, fretHi:state.fretHi, filter:[...state.filter] };
     if (typeof oct !== 'undefined') Object.assign(d, { octPc:oct.pc, octRules:[...oct.rules] });
-    if (typeof pr !== 'undefined') Object.assign(d, { prType:pr.type, prPool:pr.pool, prDiff:pr.diff, prStrings:[...pr.strings] });
+    if (typeof pr !== 'undefined') Object.assign(d, { prType:pr.type, prPool:pr.pool, prDiff:pr.diff, prSmart:pr.smart, prTimed:pr.timed, prStrings:[...pr.strings] });
     try { localStorage.setItem(PREF_KEY, JSON.stringify(d)); } catch (e) {}
   }, 150);
 }
@@ -692,6 +744,53 @@ function fillFretSelects(){
   });
 }
 
+/* ---------- Box backgrounds: each scale position gets its own tint ---------- */
+const BOX_TINTS = ['#4f8cff','#3ddc84','#c084fc','#ffa94d','#2dd4bf','#ff6b9a','#ffd43b'];
+const tintA = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
+function boxSpans(){            // [{k, s, lo, hi}] fret span of each box on each string
+  const out = [];
+  for (let k = 1; k <= boxCount(); k++){
+    const notes = boxNotes(k);
+    for (let s = 0; s < 6; s++){
+      const fs = notes.filter(n => n.s === s).map(n => n.f);
+      if (!fs.length) continue;
+      const lo = Math.min(...fs), hi = Math.max(...fs);
+      for (const d of [-12, 0, 12])            // the same box repeats an octave (12 frets) up or down
+        if (lo + d >= 0 && hi + d <= FRETS) out.push({ k, s, lo: lo + d, hi: hi + d });
+    }
+  }
+  return out;
+}
+function paintBoxes(){
+  const on = state.mode === 'explore' && state.boxPaint && !oct.on && boxCount() > 0;
+  const per = cells.map(r => r.map(() => []));
+  if (on) for (const b of boxSpans()){
+    if (state.box > 0 && b.k !== state.box) continue;
+    for (let f = Math.max(b.lo, state.fretLo); f <= Math.min(b.hi, state.fretHi); f++) per[b.s][f].push(b);
+  }
+  const wood = `linear-gradient(${state.vertical ? 90 : 180}deg,var(--wood1),var(--wood2))`;
+  for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
+    const ks = per[s][f], cell = cells[s][f].parentElement;
+    if (!ks.length){ cell.style.backgroundImage = ''; continue; }
+    ks.sort((a, b) => a.lo - b.lo);          // shared fret: lower box on the nut side, higher box on the bridge side
+    const c = ks.map(b => tintA(BOX_TINTS[(b.k - 1) % BOX_TINTS.length], .14));
+    const tint = c.length === 1 ? `linear-gradient(${c[0]},${c[0]})` : `linear-gradient(${state.vertical ? 180 : 90}deg,${c[0]} 50%,${c[1]} 50%)`;
+    cell.style.backgroundImage = `${tint},${wood}`;
+  }
+  const L = $('boxLegend'); L.innerHTML = '';
+  if (on){
+    for (let k = 1; k <= boxCount(); k++){
+      const b = document.createElement('button');
+      b.className = state.box === k ? 'on' : '';
+      b.innerHTML = `<i style="background:${BOX_TINTS[(k - 1) % BOX_TINTS.length]}"></i>תיבה ${k}`;
+      b.title = state.box === k ? 'הצג את כל הצוואר' : 'הצג רק את תיבה ' + k;
+      b.onclick = () => { state.box = state.box === k ? 0 : k; $('boxSel').value = state.box; stopPlay(); render(); };
+      L.appendChild(b);
+    }
+  }
+}
+$('boxPaint').addEventListener('change', e => { state.boxPaint = e.target.checked; render(); });
+
 function render(){
   savePrefs();
   if (state.mode === 'practice'){ renderPractice(); return; }
@@ -732,14 +831,15 @@ function render(){
     }
     if (oct.on) cls = pc === oct.pc ? 'note full' : 'note hidden';
     const inRange = f >= state.fretLo && f <= state.fretHi;
-    const chordTone = isChord() && scalePcs.includes(pc);   // chord tones always show, even with the no-sharps filter
-    if (!inRange || (!oct.on && !chordTone && accHidden(pc))) cls = 'note hidden';
+    const inKey = !!scalePcs && scalePcs.includes(pc);      // scale/chord tones always show; the no-sharps filter hides only the others
+    if (!inRange || (!oct.on && !inKey && accHidden(pc))) cls = 'note hidden';
     el.parentElement.classList.toggle('out', !inRange);
     el.className = cls;
   }
   lbls.forEach((l, f) => l.classList.toggle('out', shape ? f > 0 && (f < shape.lo || f > Math.max(shape.lo + 3, shape.hi)) : (f < state.fretLo || f > state.fretHi)));
   syncFretUi();
   drawOverlay();
+  paintBoxes();
   if (isChord()) syncShapeUi(shape);
 
   $('boxSel').disabled = !ints;
@@ -1196,7 +1296,7 @@ function playScale(){
   let up;
   if (state.box > 0) up = boxNotes(state.box);
   else up = (fretsFull() && !isChord()) ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
-  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && (isChord() || !accHidden(n.m % 12)));
+  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && (!accHidden(n.m % 12) || scaleInts().includes(((n.m - state.root) % 12 + 12) % 12)));
   const r0 = up.findIndex(n => n.m % 12 === state.root);   // start on the tonic (e.g. C), not on the lowest scale note
   if (r0 > 0) up = up.slice(r0);
   if (state.octOnly){
@@ -1345,27 +1445,40 @@ if (window.ResizeObserver) new ResizeObserver(() => { if (oct.on) drawOverlay();
 
 /* ---------- Practice ---------- */
 const PR_KEY = 'guitarNeck.practice.v1';
+const freshStats = () => ({ ok:0, bad:0, streak:0, best:0, notes:{}, strings:{}, pos:{}, timeSum:0, timeN:0, speed:{} });
 function loadStats(){
-  try { const d = JSON.parse(localStorage.getItem(PR_KEY)); if (d && typeof d.ok === 'number') return d; } catch (e) {}
-  return { ok:0, bad:0, streak:0, best:0, notes:{}, strings:{} };
+  try { const d = JSON.parse(localStorage.getItem(PR_KEY)); if (d && typeof d.ok === 'number') return Object.assign(freshStats(), d); } catch (e) {}
+  return freshStats();
 }
-const pr = { type:'find', pool:'nat', diff:'easy', strings:new Set([0,1,2,3,4,5]), ex:null,
-             marks:new Map(), found:new Set(), wrong:0, done:false, timer:null, stats:loadStats() };
-if (['find','findAll','guess'].includes(PREFS.prType)) pr.type = PREFS.prType;
+const pr = { type:'find', pool:'nat', diff:'easy', smart:true, timed:0, heat:false, strings:new Set([0,1,2,3,4,5]), ex:null,
+             marks:new Map(), found:new Set(), wrong:0, done:false, timer:null, t0:0, run:null, tick:null, stats:loadStats() };
+if (['find','findAll','guess','octave','interval'].includes(PREFS.prType)) pr.type = PREFS.prType;
 if (['nat','all'].includes(PREFS.prPool)) pr.pool = PREFS.prPool;
 if (['easy','hard'].includes(PREFS.prDiff)) pr.diff = PREFS.prDiff;
+if (typeof PREFS.prSmart === 'boolean') pr.smart = PREFS.prSmart;
+if ([0, 30, 60, 120].includes(PREFS.prTimed)) pr.timed = PREFS.prTimed;
 if (Array.isArray(PREFS.prStrings)){ const st = PREFS.prStrings.filter(n => Number.isInteger(n) && n >= 0 && n < 6); if (st.length) pr.strings = new Set(st); }
-const maxWrong = () => pr.diff === 'easy' ? 2 : 3;
-const prCfg = () => ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0 });
+const maxWrong = () => pr.run ? 1 : pr.diff === 'easy' ? 2 : 3;
+// Smart order: weight = 1 + 4 x error rate (smoothed), a bit extra for what has not been practised yet
+const errW = a => !a ? 1.6 : 1 + 4 * (a[1] + 0.5) / (a[0] + a[1] + 1);
+const prCfg = () => ({ strings:[...pr.strings], lo:state.fretLo, hi:state.fretHi, pool:pr.pool, choices: pr.diff === 'easy' ? 4 : 0,
+  weightPc:  pr.smart ? pc => errW(pr.stats.notes[pc]) : null,
+  weightPos: pr.smart ? p => errW(pr.stats.pos[p.s + '-' + p.f]) : null });
 const tok = pc => `<span class="tok" style="background:${COLORS[pc]};color:${textColor(pc)}">${nmH(pc)}</span>`;
 
 function saveStats(){ try { localStorage.setItem(PR_KEY, JSON.stringify(pr.stats)); } catch (e) {} }
+function bump(obj, k, ok){ const a = obj[k] = obj[k] || [0, 0]; a[ok ? 0 : 1]++; }
 function record(ok){
   const st = pr.stats, ex = pr.ex;
   if (ok){ st.ok++; st.streak++; st.best = Math.max(st.best, st.streak); } else { st.bad++; st.streak = 0; }
-  const n = st.notes[ex.pc] = st.notes[ex.pc] || [0, 0]; n[ok ? 0 : 1]++;
-  const strs = ex.pos ? [ex.pos.s] : [...new Set(ex.targets.map(t => t.s))];
-  for (const s of strs){ const a = st.strings[6 - s] = st.strings[6 - s] || [0, 0]; a[ok ? 0 : 1]++; }
+  bump(st.notes, ex.pc, ok);
+  // positions for the strength map: the marked spot for "guess", otherwise the places the answer was
+  const spots = ex.type === 'guess' ? [ex.pos] : ok ? ex.targets.filter(t => pr.found.has(Theory.key(t)) || pr.marks.get(Theory.key(t)) === 'ok') : ex.targets;
+  for (const p of spots){ bump(st.pos, Theory.key(p), ok); }
+  for (const s of new Set(spots.map(p => p.s))) bump(st.strings, 6 - s, ok);
+  const dt = Math.min(30000, performance.now() - pr.t0);
+  st.timeSum += dt; st.timeN++;
+  if (pr.run){ ok ? pr.run.ok++ : pr.run.bad++; }
   saveStats();
 }
 function fillStrings(){
@@ -1386,10 +1499,12 @@ function newExercise(){
   clearTimeout(pr.timer);
   pr.marks.clear(); pr.found.clear(); pr.wrong = 0; pr.done = false;
   pr.ex = Theory.makeExercise(pr.type, prCfg(), Math.random, pr.ex);
+  pr.t0 = performance.now();
   buildChoices(); renderQuiz(''); render();
   if (pr.ex){
     const p = pr.ex.pos || pr.ex.targets[0];
     cells[p.s][p.f].parentElement.scrollIntoView({ block:'nearest', inline:'nearest', behavior:'smooth' });
+    if (pr.ex.pos && pr.ex.type !== 'guess') pluck(OPEN[p.s] + p.f);   // hear the starting note
   }
 }
 function buildChoices(){
@@ -1408,28 +1523,38 @@ function relabelPractice(){
 }
 function renderQuiz(msg, kind){
   const ex = pr.ex, P = $('qPrompt');
-  if (!ex) P.innerHTML = 'אין תווים מתאימים בסריגים ובמיתרים שנבחרו';
+  if (!ex) P.innerHTML = 'אין תרגיל מתאים בסריגים ובמיתרים שנבחרו';
   else if (ex.type === 'find') P.innerHTML = `איפה ${tok(ex.pc)}?<small>הקישו על מקום אחד</small>`;
   else if (ex.type === 'findAll') P.innerHTML = `מצאו את כל ה־${tok(ex.pc)}<small>${pr.found.size} מתוך ${ex.targets.length}</small>`;
+  else if (ex.type === 'octave') P.innerHTML = `האוקטבה של ${tok(ex.pc)} על מיתר ${6 - ex.string}<small>התו המסומן בלבן הוא נקודת ההתחלה</small>`;
+  else if (ex.type === 'interval') P.innerHTML = `${ex.name} מעל ${tok(Theory.pcAt(ex.pos.s, ex.pos.f))}` +
+    `<small>${pr.diff === 'easy' ? `<bdi dir="ltr">+${ex.semi}</bdi> חצאי טונים, ` : ''}<bdi dir="ltr">${ex.sym}</bdi></small>`;
   else P.innerHTML = 'איזה תו מסומן בצוואר?';
   const M = $('qMsg');
-  M.innerHTML = msg || (ex && ex.type === 'guess' ? 'בחרו תשובה' : '');
+  M.innerHTML = msg || (pr.heat ? 'מפת חוזק: ירוק = חזק, אדום = חלש, בלי צבע = עוד לא תורגל' : ex && ex.type === 'guess' ? 'בחרו תשובה' : '');
   M.dataset.keep = msg || '';
   M.className = 'q-msg' + (kind ? ' ' + kind : '');
   const st = pr.stats, tot = st.ok + st.bad;
-  $('qStats').innerHTML = `<span><b>${st.ok}</b>נכונות</span><span><b>${st.bad}</b>טעויות</span>` +
-    `<span><b>${tot ? Math.round(100 * st.ok / tot) : 0}%</b>דיוק</span><span><b>${st.streak}</b>רצף</span><span><b>${st.best}</b>שיא</span>`;
+  const avg = st.timeN ? (st.timeSum / st.timeN / 1000).toFixed(1) : '–';
+  const rec = pr.timed ? (st.speed[pr.type + ':' + pr.timed] || 0) : null;
+  $('qStats').innerHTML = pr.run
+    ? `<span><b>${pr.run.ok}</b>נכונות</span><span><b>${pr.run.bad}</b>טעויות</span><span><b>${rec}</b>שיא</span>`
+    : `<span><b>${st.ok}</b>נכונות</span><span><b>${st.bad}</b>טעויות</span><span><b>${tot ? Math.round(100 * st.ok / tot) : 0}%</b>דיוק</span>` +
+      `<span><b>${avg}</b>שניות לתשובה</span><span><b>${st.streak}</b>רצף</span><span><b>${st.best}</b>שיא רצף</span>` +
+      (rec != null ? `<span><b>${rec}</b>שיא ב־${pr.timed} שנ׳</span>` : '');
+  $('qStart').hidden = !pr.timed || !!pr.run;
+  $('qTimer').hidden = !pr.run;
 }
 function finish(ok, delay, revealed){
   if (pr.done) return;
   pr.done = true; record(ok);
   if (revealed) renderQuiz('הנה התשובה', 'bad');
   else renderQuiz(ok ? 'נכון!' : 'נכון, אבל לא בניסיון הראשון', 'ok');
-  pr.timer = setTimeout(newExercise, delay);
+  pr.timer = setTimeout(newExercise, pr.run ? (revealed ? 700 : 250) : delay);
 }
 function reveal(){
   const ex = pr.ex;
-  if (ex.pos) pr.marks.set(Theory.key(ex.pos), 'reveal');
+  if (ex.type === 'guess') pr.marks.set(Theory.key(ex.pos), 'reveal');
   else for (const t of ex.targets){ const k = Theory.key(t); if (!pr.found.has(k)) pr.marks.set(k, 'reveal'); }
 }
 function wrongTap(s, f){
@@ -1444,22 +1569,25 @@ function practiceTap(s, f){
   const ex = pr.ex;
   pluck(OPEN[s] + f);
   if (!ex || pr.done || ex.type === 'guess') return;
+  if (pr.timed && !pr.run) startRun();
   const pos = { s, f }, k = Theory.key(pos);
-  if (ex.type === 'find'){
-    if (Theory.checkFind(ex, pos)){ pr.marks.set(k, 'ok'); finish(pr.wrong === 0, 900); }
-    else wrongTap(s, f);
-  } else {
+  if (ex.pos && ex.pos.s === s && ex.pos.f === f) return;        // the starting note itself
+  if (ex.type === 'findAll'){
     const r = Theory.checkFindAll(ex, pr.found, pos);
     if (r.result === 'hit'){
       pr.found.add(k); pr.marks.set(k, 'ok');
       if (r.done) finish(pr.wrong === 0, 1100); else renderQuiz('יפה, עוד', 'ok');
     } else if (r.result === 'miss') wrongTap(s, f);
+  } else {
+    if (Theory.checkFind(ex, pos)){ pr.marks.set(k, 'ok'); finish(pr.wrong === 0, 900); }
+    else wrongTap(s, f);
   }
   render();
 }
 function answerGuess(pc, btn){
   const ex = pr.ex;
   if (!ex || pr.done || btn.disabled) return;
+  if (pr.timed && !pr.run) startRun();
   if (Theory.checkGuess(ex, pc)){
     btn.classList.add('ok'); pr.marks.set(Theory.key(ex.pos), 'ok');
     pluck(OPEN[ex.pos.s] + ex.pos.f);
@@ -1473,6 +1601,34 @@ function answerGuess(pc, btn){
   }
   render();
 }
+
+/* Speed challenge: as many right answers as possible before the clock runs out */
+function startRun(){
+  pr.run = { end: performance.now() + pr.timed * 1000, ok:0, bad:0 };
+  clearInterval(pr.tick);
+  pr.tick = setInterval(tickRun, 200);
+  tickRun(); renderQuiz('');
+}
+function tickRun(){
+  if (!pr.run) return;
+  const left = Math.max(0, pr.run.end - performance.now());
+  const T = $('qTimer');
+  T.textContent = Math.ceil(left / 1000);
+  T.classList.toggle('low', left < 10000);
+  if (left <= 0) endRun();
+}
+function endRun(stopped){
+  if (!pr.run) return;
+  clearInterval(pr.tick);
+  const r = pr.run; pr.run = null;
+  clearTimeout(pr.timer);
+  if (stopped){ renderQuiz(''); return; }
+  const k = pr.type + ':' + pr.timed, prevBest = pr.stats.speed[k] || 0;
+  if (r.ok > prevBest){ pr.stats.speed[k] = r.ok; saveStats(); }
+  pr.done = true;
+  renderQuiz(`הזמן נגמר: ${r.ok} נכונות ו־${r.bad} טעויות` + (r.ok > prevBest ? '. שיא חדש!' : `. השיא: ${prevBest}`), r.ok > prevBest ? 'ok' : '');
+}
+
 function renderPractice(){
   const ex = pr.ex;
   for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
@@ -1487,12 +1643,28 @@ function renderPractice(){
     if (m === 'ok') cls = 'note full pr-ok';
     else if (m === 'bad') cls = 'note pr-bad';
     else if (m === 'reveal') cls = 'note full pr-reveal';
-    else if (ex && ex.pos && ex.pos.s === s && ex.pos.f === f){ cls = 'note q'; el.textContent = '?'; }
+    else if (ex && ex.pos && ex.pos.s === s && ex.pos.f === f){
+      if (ex.type === 'guess'){ cls = 'note q'; el.textContent = '?'; }
+      else cls = 'note full pr-start';
+    }
     el.className = cls;
   }
   lbls.forEach((l, f) => l.classList.toggle('out', f < state.fretLo || f > state.fretHi));
   syncFretUi();
   drawOverlay();
+  paintBoxes();
+  if (pr.heat) paintHeat();
+}
+// Strength map: each practised spot coloured from red (mostly wrong) to green (mostly right)
+function paintHeat(){
+  const wood = `linear-gradient(${state.vertical ? 90 : 180}deg,var(--wood1),var(--wood2))`;
+  for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
+    const a = pr.stats.pos[s + '-' + f];
+    if (!a || a[0] + a[1] === 0) continue;
+    const rate = a[0] / (a[0] + a[1]);
+    const c = `hsla(${Math.round(rate * 120)},75%,48%,.55)`;
+    cells[s][f].parentElement.style.backgroundImage = `linear-gradient(${c},${c}),${wood}`;
+  }
 }
 const MODE_HASH = { explore:'', chords:'#chords', practice:'#practice' };
 const modeFromHash = () => Object.keys(MODE_HASH).find(k => MODE_HASH[k] && MODE_HASH[k] === location.hash) || 'explore';
@@ -1512,7 +1684,7 @@ function setMode(m, fromUrl){
     if (oct.on) setOct(false); newExercise();
   }
   else {
-    clearTimeout(pr.timer);
+    clearTimeout(pr.timer); endRun(true);
     if (m === 'chords' && oct.on) setOct(false);
     // the chords tab has its own "show" choice, defaulting to chord tones only
     if (m === 'chords'){ state.exView = state.view; state.view = state.chView || 'scale'; }
@@ -1525,11 +1697,15 @@ window.addEventListener('popstate', () => setMode(modeFromHash(), true));
 window.addEventListener('hashchange', () => setMode(modeFromHash(), true));
 $('modeTabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setMode(b.dataset.m); });
 $('octMode').addEventListener('change', e => setOct(e.target.checked));
-$('prType').addEventListener('change', e => { pr.type = e.target.value; newExercise(); });
+$('prType').addEventListener('change', e => { pr.type = e.target.value; endRun(true); newExercise(); });
+$('prSmart').addEventListener('change', e => { pr.smart = e.target.value === '1'; });
+$('prTimed').addEventListener('change', e => { pr.timed = +e.target.value; endRun(true); newExercise(); });
+$('qStart').addEventListener('click', () => { unlock(); newExercise(); startRun(); });
+$('qHeat').addEventListener('click', () => { pr.heat = !pr.heat; $('qHeat').setAttribute('aria-pressed', pr.heat); render(); renderQuiz(''); });
 $('prPool').addEventListener('change', e => { pr.pool = e.target.value; newExercise(); });
 $('prDiff').addEventListener('change', e => { pr.diff = e.target.value; newExercise(); });
 $('qSkip').addEventListener('click', () => newExercise());
-$('qReset').addEventListener('click', () => { pr.stats = { ok:0, bad:0, streak:0, best:0, notes:{}, strings:{} }; saveStats(); renderQuiz(''); });
+$('qReset').addEventListener('click', () => { pr.stats = freshStats(); saveStats(); render(); renderQuiz(''); });
 fillStrings();
 
 fillRoots();
@@ -1540,8 +1716,8 @@ if (!SCALES[state.chord] || !SCALES[state.chord].chord) state.chord = 'ch_maj';
 [...$('notaSeg').children].forEach(b => b.classList.toggle('on', b.dataset.n === state.nota));
 $('scaleSel').value = state.scale; $('chordSel').value = state.chord;
 $('bpm').value = state.bpm; $('bpmVal').textContent = state.bpm;
-$('octOnly').checked = state.octOnly; $('above').checked = state.above;
-$('prType').value = pr.type; $('prPool').value = pr.pool; $('prDiff').value = pr.diff; fillStrings();
+$('octOnly').checked = state.octOnly; $('boxPaint').checked = state.boxPaint; $('above').checked = state.above;
+$('prType').value = pr.type; $('prPool').value = pr.pool; $('prDiff').value = pr.diff; $('prSmart').value = pr.smart ? '1' : '0'; $('prTimed').value = pr.timed; fillStrings();
 ['change', 'click'].forEach(ev => document.addEventListener(ev, savePrefs));
 fillBoxes();
 build();
