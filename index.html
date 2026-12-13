@@ -1226,8 +1226,7 @@ function render(){
     }
     if (oct.on) cls = pc === oct.pc ? 'note full' : 'note hidden';
     const inRange = f >= state.fretLo && f <= state.fretHi;
-    const inKey = !!scalePcs && scalePcs.includes(pc);      // scale/chord tones always show; the no-sharps filter hides only the others
-    if (!inRange || (!oct.on && !inKey && accHidden(pc))) cls = 'note hidden';
+    if (!inRange || (!oct.on && accHidden(pc))) cls = 'note hidden';
     el.parentElement.classList.toggle('out', !inRange);
     el.className = cls;
   }
@@ -1697,7 +1696,7 @@ function playScale(){
   let up;
   if (state.box > 0) up = boxNotes(state.box);
   else up = (fretsFull() && !isChord()) ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
-  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && (!accHidden(n.m % 12) || scaleInts().includes(((n.m - state.root) % 12 + 12) % 12)));
+  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && !accHidden(n.m % 12));
   const r0 = up.findIndex(n => n.m % 12 === state.root);   // start on the tonic (e.g. C), not on the lowest scale note
   if (r0 > 0) up = up.slice(r0);
   if (state.octOnly){
