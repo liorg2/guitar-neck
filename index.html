@@ -433,8 +433,8 @@
           <div class="viewrow">
             <span>הצג</span>
             <div class="toggle sm" id="viewSeg" role="group" aria-label="אילו תווים להציג">
-              <button data-v="all" class="on">הכל</button>
-              <button data-v="scale"><span class="sc-only">רק הסולם</span><span class="ch-only">רק האקורד</span></button>
+              <button data-v="all" class="ch-only">הכל</button>
+              <button data-v="scale" class="on"><span class="sc-only">רק הסולם</span><span class="ch-only">רק האקורד</span></button>
               <button data-v="box" class="sc-only">רק התיבה</button>
             </div>
           </div>
@@ -540,7 +540,6 @@
     <span><i class="sw" style="background:#9aa;box-shadow:0 0 0 2px #fff"></i>טוניקה</span>
     <span><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
     <span><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
-    <span><i class="sw" style="background:#9aa;opacity:.22"></i>מחוץ לסולם</span>
     <span class="boxlegend" id="boxLegend"></span>
   </div>
 </div>
@@ -891,7 +890,7 @@ const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) |
   if (ok(P.scale, 'string')) state.scale = P.scale;        // validated against SCALES once they exist
   if (ok(P.chord, 'string')) state.chord = P.chord;
   if (Number.isInteger(P.box) && P.box >= 0) state.box = P.box;
-  if (P.v2 && ['all','scale','box'].includes(P.view)) state.view = P.view;   // v2: default became 'scale only', older saved views are dropped
+  if (['scale','box'].includes(P.view)) state.view = P.view;   // the scales tab never shows notes outside the scale
   if (['all','scale'].includes(P.chView)) state.chView = P.chView;
   if (ok(P.sound, 'string')) state.sound = P.sound;
   if (Number.isInteger(P.bpm) && P.bpm >= 40 && P.bpm <= 260) state.bpm = P.bpm;
@@ -911,7 +910,7 @@ function savePrefs(){
   prefsTimer = setTimeout(() => {
     const inCh = state.mode === 'chords';
     const d = { v2:true, nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
-      view: inCh ? (state.exView || 'all') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
+      view: inCh ? (state.exView || 'scale') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
       sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, chPick:state.chPick || 'common', boxPaint:state.boxPaint, above:$('above').checked, vertical:state.vertical,
       acc:state.acc, fretLo:state.fretLo, fretHi:state.fretHi, filter:[...state.filter] };
     if (typeof oct !== 'undefined') Object.assign(d, { octPc:oct.pc, octRules:[...oct.rules] });
@@ -970,7 +969,9 @@ function fillLegend(){
   nat.title = 'הסתר תווים עם דיאז או במול';
   nat.onclick = () => { state.acc = state.acc === 'nat' ? 'all' : 'nat'; stopPlay(); fillLegend(); render(); };
   L.appendChild(nat);
+  const ints = scaleInts(), inScale = pc => !ints || ints.includes((pc - state.root + 12) % 12);
   for (let pc = 0; pc < 12; pc++){
+    if (!inScale(pc)) continue;               // notes outside the scale are never shown
     const b = document.createElement('button');
     b.className = 'chip' + (state.filter.has(pc) ? ' on' : '') + (accHidden(pc) ? ' off' : '');
     b.innerHTML = `<i class="sw" style="background:${COLORS[pc]}"></i>${nmH(pc)}`;
@@ -1202,7 +1203,7 @@ function render(){
     el.style.setProperty('--tc', textColor(pc));
     let cls = 'note';
     if (state.filter.size && !isChord()){   // the note filter belongs to the scales tab
-      cls += state.filter.has(pc) ? ' full' : ' hidden';
+      cls += state.filter.has(pc) && (!scalePcs || scalePcs.includes(pc)) ? ' full' : ' hidden';
       if (scalePcs && pc === state.root && state.filter.has(pc)) cls += ' root';
     } else if (!scalePcs){
       cls += ' full';
@@ -1233,6 +1234,7 @@ function render(){
   lbls.forEach((l, f) => l.classList.toggle('out', shape ? f > 0 && (f < shape.lo || f > Math.max(shape.lo + 3, shape.hi)) : (f < state.fretLo || f > state.fretHi)));
   syncFretUi();
   drawOverlay();
+  fillLegend();                             // note chips follow the current scale
   paintBoxes();
   if (isChord()) syncShapeUi(shape);
 
