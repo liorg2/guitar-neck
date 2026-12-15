@@ -170,7 +170,6 @@
     .toggle button{padding:4px 8px;font-size:13px}
     .brand{flex-wrap:wrap;row-gap:8px}
     .knobs{grid-template-columns:1fr 1fr}
-    body.practice .knobs.pr-knobs{grid-template-columns:1fr 1fr}
     .q-prompt{font-size:19px}
   }
   /* ---------- Modes: explore / practice ---------- */
@@ -304,6 +303,10 @@
   .ln-bar{display:flex;justify-content:space-between;align-items:center;font-weight:700;font-size:15px}
   .ln-result.ok{border-color:#5fe39a88}
   body.practice .knobs.pr-knobs{grid-template-columns:repeat(3,1fr)}
+  @media (max-width:760px){    /* must come after the rule above; the six string buttons need a full row */
+    body.practice .knobs.pr-knobs{grid-template-columns:1fr 1fr}
+    .pr-knobs .knob:first-child,.pr-knobs .knob:last-child{grid-column:1 / -1}
+  }
   .q-timer{font-family:"Secular One",Rubik,sans-serif;font-size:26px;min-width:64px;text-align:center;color:var(--enamel)}
   .q-timer.low{color:#ff8a8a}
   .startbtn{border:0;border-radius:12px;padding:10px 20px;background:var(--enamel);color:var(--ink);font-size:16px;font-weight:700;cursor:pointer}
