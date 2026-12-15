@@ -246,6 +246,9 @@
   .rule.off{opacity:.4}
   .rule.off i{background:var(--muted)!important}
   .ov{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
+  .ov.boxes{width:100%;height:100%}
+  .boxes.tags{z-index:2}
+  .boxes text{fill:#141a22;font-size:13px;font-weight:800;text-anchor:middle}
 
   /* ---------- Practice ---------- */
   .quiz{align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 18px;background:var(--stage2);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:2px 0 10px}
@@ -427,7 +430,7 @@
         <div class="switches">
           <label class="sw-lbl sc-only"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
           <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
-          <label class="sw-lbl sc-only"><input type="checkbox" id="boxPaint" checked>צבע לכל תיבה</label>
+          <label class="sw-lbl sc-only"><input type="checkbox" id="boxPaint" checked>מסגרת לכל תיבה</label>
           <label class="sw-lbl sc-only"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
           <label class="sw-lbl"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
           <div class="viewrow">
@@ -1139,39 +1142,62 @@ function fillFretSelects(){
   });
 }
 
-/* ---------- Box backgrounds: each scale position gets its own tint ---------- */
+/* ---------- Box frames: each scale position gets a numbered outline ---------- */
 const BOX_TINTS = ['#4f8cff','#3ddc84','#c084fc','#ffa94d','#2dd4bf','#ff6b9a','#ffd43b'];
-const tintA = (hex, a) => hex + Math.round(a * 255).toString(16).padStart(2, '0');
-function boxSpans(){            // [{k, s, lo, hi}] fret span of each box on each string
+function boxFrames(){           // [{k, rows:[{s, lo, hi}]}] visible fret span per string, one entry per box copy on the neck
   const out = [];
   for (let k = 1; k <= boxCount(); k++){
+    if (state.box > 0 && k !== state.box) continue;
     const notes = boxNotes(k);
-    for (let s = 0; s < 6; s++){
-      const fs = notes.filter(n => n.s === s).map(n => n.f);
-      if (!fs.length) continue;
-      const lo = Math.min(...fs), hi = Math.max(...fs);
-      for (const d of [-12, 0, 12])            // the same box repeats an octave (12 frets) up or down
-        if (lo + d >= 0 && hi + d <= FRETS) out.push({ k, s, lo: lo + d, hi: hi + d });
+    for (const d of [-12, 0, 12]){             // the same box repeats an octave (12 frets) up or down
+      let rows = [];
+      for (let s = 0; s <= 6; s++){
+        const fs = notes.filter(n => n.s === s).map(n => n.f + d);
+        const lo = Math.max(Math.min(...fs), state.fretLo), hi = Math.min(Math.max(...fs), state.fretHi);
+        if (fs.length && lo <= hi) rows.push({ s, lo, hi });
+        else { if (rows.length) out.push({ k, rows }); rows = []; }   // cut off by the end of the neck / the fret range
+      }
     }
   }
   return out;
 }
+const clearFrames = () => neck.querySelectorAll('.boxes').forEach(e => e.remove());
+function drawFrames(){
+  clearFrames();
+  // u runs along the strings, v across them, so one routine serves both orientations
+  const V = state.vertical, pt = (u, v) => V ? `${v},${u}` : `${u},${v}`;
+  const span = (s, f) => { const c = cells[s][f].parentElement;
+    return V ? { u0:c.offsetTop, u1:c.offsetTop + c.offsetHeight, v0:c.offsetLeft, v1:c.offsetLeft + c.offsetWidth }
+             : { u0:c.offsetLeft, u1:c.offsetLeft + c.offsetWidth, v0:c.offsetTop, v1:c.offsetTop + c.offsetHeight }; };
+  const lanes = boxCount() > 5 ? 3 : 2, used = new Set();
+  let lines = '', tags = '';
+  for (const { k, rows } of boxFrames()){
+    const col = BOX_TINTS[(k - 1) % BOX_TINTS.length], g = 2 + (k - 1) % lanes * 3;   // overlapping boxes sit on different lanes
+    const R = rows.map(r => { const a = span(r.s, r.lo), b = span(r.s, r.hi); return { u0:a.u0 + g, u1:b.u1 - g, v0:a.v0, v1:a.v1 }; })
+                  .sort((a, b) => a.v0 - b.v0);
+    const n = R.length - 1, left = [pt(R[0].u0, R[0].v0 + g)], right = [pt(R[0].u1, R[0].v0 + g)];
+    for (let i = 0; i < n; i++){                // steps between strings; the inset always points into the box
+      const a = R[i], b = R[i + 1], y = a.v1;
+      if (a.u0 !== b.u0){ const v = y + (b.u0 > a.u0 ? -g : g); left.push(pt(a.u0, v), pt(b.u0, v)); }
+      if (a.u1 !== b.u1){ const v = y + (b.u1 < a.u1 ? -g : g); right.push(pt(a.u1, v), pt(b.u1, v)); }
+    }
+    left.push(pt(R[n].u0, R[n].v1 - g)); right.push(pt(R[n].u1, R[n].v1 - g));
+    lines += `<polygon points="${[...left, ...right.reverse()].join(' ')}" fill="${col}" fill-opacity=".1" stroke="${col}" stroke-width="2.5" stroke-linejoin="round"/>`;
+    // number tag on the outer edge of the thinnest string, over a fret with no note and no other tag
+    const top = rows[rows.length - 1], mid = (top.lo + top.hi) / 2, free = [];
+    for (let f = top.lo; f <= top.hi; f++) free.push(f);
+    const cost = f => Math.abs(f - mid) + (scaleInts().includes((OPEN[top.s] + f - state.root + 120) % 12) ? 10 : 0) + (used.has(top.s + '-' + f) ? 20 : 0);
+    const f = free.sort((a, b) => cost(a) - cost(b))[0], c = span(top.s, f);
+    used.add(top.s + '-' + f);
+    const [x, y] = pt((c.u0 + c.u1) / 2, V ? c.v1 - g : c.v0 + g).split(',');
+    tags += `<circle cx="${x}" cy="${y}" r="10" fill="${col}" stroke="#141a22" stroke-width="2"/><text x="${x}" y="${y}" dy=".35em">${k}</text>`;
+  }
+  neck.insertAdjacentHTML('beforeend', `<svg class="ov boxes">${lines}</svg><svg class="ov boxes tags">${tags}</svg>`);   // frames under the notes, numbers above
+}
 function paintBoxes(){
   const on = state.mode === 'explore' && state.boxPaint && !oct.on && boxCount() > 0;
-  const per = cells.map(r => r.map(() => []));
-  if (on) for (const b of boxSpans()){
-    if (state.box > 0 && b.k !== state.box) continue;
-    for (let f = Math.max(b.lo, state.fretLo); f <= Math.min(b.hi, state.fretHi); f++) per[b.s][f].push(b);
-  }
-  const wood = `linear-gradient(${state.vertical ? 90 : 180}deg,var(--wood1),var(--wood2))`;
-  for (let s = 0; s < 6; s++) for (let f = 0; f <= FRETS; f++){
-    const ks = per[s][f], cell = cells[s][f].parentElement;
-    if (!ks.length){ cell.style.backgroundImage = ''; continue; }
-    ks.sort((a, b) => a.lo - b.lo);          // shared fret: lower box on the nut side, higher box on the bridge side
-    const c = ks.map(b => tintA(BOX_TINTS[(b.k - 1) % BOX_TINTS.length], .14));
-    const tint = c.length === 1 ? `linear-gradient(${c[0]},${c[0]})` : `linear-gradient(${state.vertical ? 180 : 90}deg,${c[0]} 50%,${c[1]} 50%)`;
-    cell.style.backgroundImage = `${tint},${wood}`;
-  }
+  cells.flat().forEach(n => { n.parentElement.style.backgroundImage = ''; });   // clears the practice strength map
+  if (on) drawFrames(); else clearFrames();
   const L = $('boxLegend'); L.innerHTML = '';
   if (on){
     for (let k = 1; k <= boxCount(); k++){
@@ -1842,7 +1868,7 @@ function drawOverlay(){
   }
   ov.innerHTML = out;
 }
-if (window.ResizeObserver) new ResizeObserver(() => { if (oct.on || state.mode === 'learn') drawOverlay(); }).observe(neck);
+if (window.ResizeObserver) new ResizeObserver(() => { if (oct.on || state.mode === 'learn') drawOverlay(); if (neck.querySelector('.boxes')) drawFrames(); }).observe(neck);
 
 /* ---------- Practice ---------- */
 const PR_KEY = 'guitarNeck.practice.v1';
