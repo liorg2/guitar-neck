@@ -40,12 +40,16 @@
   .brand .title{display:flex;align-items:baseline;gap:14px;min-width:0}
   .brand h1{font-family:"Secular One",Rubik,sans-serif;font-weight:400;font-size:34px;line-height:1;margin:0;letter-spacing:-.5px}
   .brand p{margin:0;font-size:13px;opacity:.75}
+  .globals{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px}
+  .knob.snd{flex-direction:row;align-items:center;gap:8px}
+  .knob.snd span{font-size:14px;font-weight:500;white-space:nowrap}
+  .knob.snd select{width:170px}
 
   .toggle{display:flex;background:#2b1d0822;border-radius:999px;padding:3px;box-shadow:inset 0 1px 3px #0004}
   .toggle button{white-space:nowrap;border:0;background:transparent;color:var(--ink);padding:5px 13px;border-radius:999px;font-size:14px;font-weight:500;cursor:pointer}
   .toggle button.on{background:var(--ink);color:var(--enamel);font-weight:700}
 
-  .knobs{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+  .knobs{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
   .knob{display:flex;flex-direction:column;gap:3px;min-width:0}
   .knob small{font-weight:500;opacity:.8}
   .knob span{font-size:12px;font-weight:700;padding-inline-start:4px}
@@ -230,7 +234,8 @@
   body.practice .knobs.pr-only{display:grid}
   body.practice .quiz.pr-only{display:flex}
   body.practice .pedal .pr-knobs{grid-column:1 / -1}
-  body.oct .oct-hide{display:none}
+  /* show only controls that do something on the current screen */
+  body.oct .knobs.ex-only,body.chords .knobs.ex-only,body.oct .oct-hide,body.noscale .scale-only,body.nobox .box-only{display:none}
   .strsel{display:flex;gap:4px;direction:ltr;justify-content:flex-end}
   .strsel button{width:32px;height:34px;border-radius:9px;border:0;background:#2b1d0833;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;box-shadow:inset 0 1px 3px #0004}
   .strsel button.on{background:var(--ink);color:var(--enamel)}
@@ -339,11 +344,15 @@
         <h1>צוואר</h1>
         <p>הקישו על תו כדי לשמוע אותו</p>
       </div>
-      <div class="toggle" id="notaSeg" role="group" aria-label="שיטת כתיבה">
-        <button data-n="both">C <small>(דו)</small></button>
-        <button data-n="he" class="on">דו רה מי</button>
-        <button data-n="lt">Do Re Mi</button>
-        <button data-n="en">C D E</button>
+      <div class="globals">  <!-- settings that apply to every tab -->
+        <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
+        <label class="knob snd"><span>צליל <small id="sfStatus"></small></span><select id="soundSel"></select></label>
+        <div class="toggle" id="notaSeg" role="group" aria-label="שיטת כתיבה">
+          <button data-n="both">C <small>(דו)</small></button>
+          <button data-n="he" class="on">דו רה מי</button>
+          <button data-n="lt">Do Re Mi</button>
+          <button data-n="en">C D E</button>
+        </div>
       </div>
     </div>
 
@@ -387,9 +396,8 @@
           <option value="ch_5">פאוור קורד (5)</option>
         </select>
       </label>
-      <label class="knob sc-only"><span>טוניקה</span><select id="rootSel"></select></label>
-      <label class="knob sc-only"><span>מיקום</span><select id="boxSel"></select></label>
-      <label class="knob"><span>צליל <small id="sfStatus"></small></span><select id="soundSel"></select></label>
+      <label class="knob sc-only scale-only"><span>טוניקה</span><select id="rootSel"></select></label>
+      <label class="knob sc-only scale-only"><span>מיקום</span><select id="boxSel"></select></label>
     </div>
 
     <div class="knobs pr-knobs pr-only">
@@ -423,17 +431,16 @@
 
     <div class="deck ex-only">
       <div>
-        <div class="tempo">
+        <div class="tempo oct-hide">
           <div class="row"><label for="bpm">קצב</label><output id="bpmVal">170</output></div>
           <input type="range" id="bpm" min="40" max="260" value="170">
         </div>
         <div class="switches">
-          <label class="sw-lbl sc-only"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
-          <label class="sw-lbl"><input type="checkbox" id="above" checked>תווים מעל המיתרים</label>
-          <label class="sw-lbl sc-only"><input type="checkbox" id="boxPaint" checked>מסגרת לכל תיבה</label>
+          <label class="sw-lbl sc-only oct-hide scale-only"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
+          <label class="sw-lbl sc-only oct-hide scale-only"><input type="checkbox" id="boxPaint" checked>מסגרת לכל תיבה</label>
           <label class="sw-lbl sc-only"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
-          <label class="sw-lbl"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
-          <div class="viewrow">
+          <label class="sw-lbl oct-hide"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
+          <div class="viewrow oct-hide scale-only box-only">
             <span>הצג</span>
             <div class="toggle sm" id="viewSeg" role="group" aria-label="אילו תווים להציג">
               <button data-v="all" class="ch-only">הכל</button>
@@ -443,7 +450,7 @@
           </div>
         </div>
       </div>
-      <div class="foot" id="foot">
+      <div class="foot oct-hide scale-only" id="foot">
         <span class="led"></span>
         <button id="playBtn" aria-label="נגן סולם"></button>
         <span id="playLbl">נגן</span>
@@ -539,10 +546,10 @@
     <div class="neck" id="neck"></div>
   </div>
 
-  <div class="legend ex-only oct-hide sc-only">
+  <div class="legend ex-only oct-hide sc-only scale-only">
     <span><i class="sw" style="background:#9aa;box-shadow:0 0 0 2px #fff"></i>טוניקה</span>
-    <span><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
-    <span><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
+    <span class="box-only"><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
+    <span class="box-only"><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
     <span class="boxlegend" id="boxLegend"></span>
   </div>
 </div>
@@ -1218,6 +1225,8 @@ function render(){
   const ints = scaleInts();
   const shape = isChord() && !state.chAll ? curShape() : null;
   document.body.classList.toggle('chshape', !!shape);
+  document.body.classList.toggle('noscale', !ints);
+  document.body.classList.toggle('nobox', !isChord() && state.box === 0);
   const scalePcs = ints ? ints.map(i => (state.root + i) % 12) : null;
   const box = (ints && state.box > 0) ? new Set(boxNotes(state.box).map(n => n.s + '-' + n.f)) : null;
 
@@ -1845,6 +1854,7 @@ function setOct(on){
   $('octPanel').hidden = !on;
   if (on){
     stopPlay();
+    $('metro').checked = false; setMetro(false);             // its switch is hidden here, so it must not keep ticking
     if (state.fretHi - state.fretLo < 7) setFrets(0, 12);   // the patterns need room; 12 frets show one full cycle
     fillOct();
   }
