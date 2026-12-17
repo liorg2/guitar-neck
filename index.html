@@ -253,6 +253,12 @@
   .ov{position:absolute;left:0;top:0;pointer-events:none;z-index:0;overflow:visible}
   .ov.boxes{width:100%;height:100%}
   .boxes.tags{z-index:2}
+  .minis{display:none;grid-template-columns:repeat(auto-fill,minmax(min(100%,310px),1fr));gap:12px}
+  .mini h3{margin:0 0 8px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px}
+  .mini h3 i{width:14px;height:14px;border-radius:4px}
+  .mini h3 small{font-weight:400;color:var(--muted);font-size:13px}
+  body.split .minis{display:grid}
+  body.split #scroller,body.split .split-hide{display:none}
   .boxes text{fill:#141a22;font-size:13px;font-weight:800;text-anchor:middle}
 
   /* ---------- Practice ---------- */
@@ -437,10 +443,11 @@
         </div>
         <div class="switches">
           <label class="sw-lbl sc-only oct-hide scale-only"><input type="checkbox" id="octOnly">אוקטבה אחת</label>
-          <label class="sw-lbl sc-only oct-hide scale-only"><input type="checkbox" id="boxPaint" checked>מסגרת לכל תיבה</label>
+          <label class="sw-lbl sc-only oct-hide scale-only"><input type="checkbox" id="split">צוואר קטן לכל תיבה</label>
+          <label class="sw-lbl sc-only oct-hide scale-only split-hide"><input type="checkbox" id="boxPaint" checked>מסגרת לכל תיבה</label>
           <label class="sw-lbl sc-only"><input type="checkbox" id="octMode">תבניות אוקטבה</label>
           <label class="sw-lbl oct-hide"><input type="checkbox" id="metro">מטרונום<i class="beat" id="beatDot"></i></label>
-          <div class="viewrow oct-hide scale-only box-only">
+          <div class="viewrow oct-hide scale-only box-only split-hide">
             <span>הצג</span>
             <div class="toggle sm" id="viewSeg" role="group" aria-label="אילו תווים להציג">
               <button data-v="all" class="ch-only">הכל</button>
@@ -533,7 +540,7 @@
     </div>
   </section>
 
-  <div class="fretrow">
+  <div class="fretrow split-hide">
     <span>הצג רק סריגים</span>
     <select id="fretLo" aria-label="מסריג"></select>
     <span>עד</span>
@@ -545,11 +552,12 @@
   <div class="scroller" id="scroller" dir="ltr">
     <div class="neck" id="neck"></div>
   </div>
+  <div class="minis" id="minis" dir="ltr"></div>
 
   <div class="legend ex-only oct-hide sc-only scale-only">
     <span><i class="sw" style="background:#9aa;box-shadow:0 0 0 2px #fff"></i>טוניקה</span>
-    <span class="box-only"><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
-    <span class="box-only"><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
+    <span class="box-only split-hide"><i class="sw" style="background:#9aa"></i>בתיבה שנבחרה</span>
+    <span class="box-only split-hide"><i class="sw" style="background:#9aa;opacity:.42"></i>בסולם, מחוץ לתיבה</span>
     <span class="boxlegend" id="boxLegend"></span>
   </div>
 </div>
@@ -888,7 +896,7 @@ const THICK = ['4px','3.4px','2.8px','2.2px','1.7px','1.3px'];
 const MARKERS = {3:1,5:1,7:1,9:1,12:2,15:1,17:1,19:1,21:1};
 
 const state = { nota:'he', root:0, scale:'minor', box:0, view:'scale', sound:'steel', metro:false,
-                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true, chPos:0, chAll:false, boxPaint:true };
+                vertical: window.innerWidth < 760, bpm:170, filter: new Set(), octOnly:false, mode:'explore', chord:'ch_maj', fretLo:0, fretHi:3, acc:'nat', spell:'sharp', above:true, chPos:0, chAll:false, boxPaint:true, split:false };
 
 /* ---------- Saved choices (localStorage) ---------- */
 const PREF_KEY = 'guitarNeck.prefs.v1';
@@ -908,6 +916,7 @@ const PREFS = (() => { try { return JSON.parse(localStorage.getItem(PREF_KEY)) |
   if (ok(P.chAll, 'boolean')) state.chAll = P.chAll;
   if (['common','all','build'].includes(P.chPick)) state.chPick = P.chPick;
   if (ok(P.boxPaint, 'boolean')) state.boxPaint = P.boxPaint;
+  if (ok(P.split, 'boolean')) state.split = P.split;
   if (ok(P.above, 'boolean')) state.above = P.above;
   if (ok(P.vertical, 'boolean')) state.vertical = P.vertical;
   if (['all','nat'].includes(P.acc)) state.acc = P.acc;
@@ -921,7 +930,7 @@ function savePrefs(){
     const inCh = state.mode === 'chords';
     const d = { v2:true, nota:state.nota, root:state.root, scale:state.scale, chord:state.chord, box:state.box,
       view: inCh ? (state.exView || 'scale') : state.view, chView: inCh ? state.view : (state.chView || 'scale'),
-      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, chPick:state.chPick || 'common', boxPaint:state.boxPaint, above:$('above').checked, vertical:state.vertical,
+      sound:state.sound, bpm:state.bpm, octOnly:state.octOnly, chAll:state.chAll, chPick:state.chPick || 'common', boxPaint:state.boxPaint, split:state.split, above:$('above').checked, vertical:state.vertical,
       acc:state.acc, fretLo:state.fretLo, fretHi:state.fretHi, filter:[...state.filter] };
     if (typeof oct !== 'undefined') Object.assign(d, { octPc:oct.pc, octRules:[...oct.rules] });
     if (typeof pr !== 'undefined') Object.assign(d, { prType:pr.type, prPool:pr.pool, prDiff:pr.diff, prSmart:pr.smart, prTimed:pr.timed, prStrings:[...pr.strings] });
@@ -1005,20 +1014,31 @@ function fillRoots(){
 }
 
 function build(){
-  neck.innerHTML = '';
-  neck.className = 'neck ' + (state.vertical ? 'v' : 'h') + ($('above').checked ? ' above' : '') + (state.mode === 'practice' || state.mode === 'learn' ? ' practice' : '');
+  ({ cells, lbls } = makeNeck(neck, 0, FRETS));
+  neck.classList.toggle('above', $('above').checked);
+  neck.classList.toggle('practice', state.mode === 'practice' || state.mode === 'learn');
+  for (let f = 1; f <= FRETS; f++){
+    const l = lbls[f];
+    l.classList.add('click'); l.title = 'הצג רק את הסריג הזה'; l.addEventListener('click', () => tapFret(f));
+  }
   ov = null;
+  render();
+}
+// Fills `neck` with frets lo..hi; used for the main neck and for the small one-box necks
+function makeNeck(neck, lo, hi){
+  const open = lo === 0, n = hi - lo + (open ? 0 : 1);   // n = fretted columns, the open-string column is sized apart
+  neck.innerHTML = '';
+  neck.className = 'neck ' + (state.vertical ? 'v' : 'h');
   if (state.vertical){
-    neck.style.gridTemplateRows = `30px 46px repeat(${FRETS}, 44px)`;
+    neck.style.gridTemplateRows = `30px ${open ? '46px ' : ''}repeat(${n}, 44px)`;
     neck.style.gridTemplateColumns = '';
     neck.style.minWidth = '';
   } else {
-    neck.style.gridTemplateColumns = `32px 52px repeat(${FRETS}, minmax(52px, 1fr))`;
-    neck.style.minWidth = (32 + 52 + FRETS * 52) + 'px';
+    neck.style.gridTemplateColumns = `32px ${open ? '52px ' : ''}repeat(${n}, minmax(52px, 1fr))`;
+    neck.style.minWidth = (32 + (hi - lo + 1) * 52) + 'px';
     neck.style.gridTemplateRows = 'repeat(6, 40px) 26px';
   }
-  cells = OPEN.map(() => []);
-  lbls = [];
+  const cells = OPEN.map(() => []), lbls = [];
   // String numbers: 1 = high E (thinnest) ... 6 = low E (thickest)
   for (let s = 0; s < 6; s++){
     const n = document.createElement('div');
@@ -1029,25 +1049,24 @@ function build(){
     else { n.style.gridRow = 6 - s; n.style.gridColumn = 1; }
     neck.appendChild(n);
   }
-  for (let f = 0; f <= FRETS; f++){
+  for (let f = lo; f <= hi; f++){
     // fret label + inlay dots
     const l = document.createElement('div');
     l.className = 'lbl';
     let dots = '';
     if (MARKERS[f]) dots = '<div class="dots">' + '<i class="dot"></i>'.repeat(MARKERS[f]) + '</div>';
     l.innerHTML = (f === 0 ? '' : `<span>${f}</span>`) + dots;
-    if (state.vertical){ l.style.gridRow = f + 2; l.style.gridColumn = 1; }
-    else { l.style.gridRow = 7; l.style.gridColumn = f + 2; }
+    if (state.vertical){ l.style.gridRow = f - lo + 2; l.style.gridColumn = 1; }
+    else { l.style.gridRow = 7; l.style.gridColumn = f - lo + 2; }
     lbls[f] = l;
-    if (f > 0){ l.classList.add('click'); l.title = 'הצג רק את הסריג הזה'; l.addEventListener('click', () => tapFret(f)); }
     neck.appendChild(l);
 
     for (let s = 0; s < 6; s++){
       const c = document.createElement('div');
       c.className = 'cell' + (f === 0 ? ' f0' : '');
       c.style.setProperty('--t', THICK[s]);
-      if (state.vertical){ c.style.gridRow = f + 2; c.style.gridColumn = s + 2; }
-      else { c.style.gridRow = 6 - s; c.style.gridColumn = f + 2; }
+      if (state.vertical){ c.style.gridRow = f - lo + 2; c.style.gridColumn = s + 2; }
+      else { c.style.gridRow = 6 - s; c.style.gridColumn = f - lo + 2; }
       const n = document.createElement('div');
       n.className = 'note';
       c.appendChild(n);
@@ -1056,7 +1075,7 @@ function build(){
       cells[s][f] = n;
     }
   }
-  render();
+  return { cells, lbls };
 }
 
 // N-notes-per-string positions; position k starts on scale degree k on the low E string
@@ -1201,17 +1220,52 @@ function drawFrames(){
   }
   neck.insertAdjacentHTML('beforeend', `<svg class="ov boxes">${lines}</svg><svg class="ov boxes tags">${tags}</svg>`);   // frames under the notes, numbers above
 }
+/* ---------- Split view: one small neck per box, showing only that box ---------- */
+const splitOn = () => state.split && state.mode === 'explore' && !oct.on && boxCount() > 0;
+let twins = new Map();          // main-neck note -> its copies on the small necks, so playback lights them too
+function drawMinis(){
+  const M = $('minis'), on = splitOn();
+  document.body.classList.toggle('split', on);
+  M.innerHTML = ''; twins = new Map();
+  if (!on) return;
+  for (let k = 1; k <= boxCount(); k++){
+    if (state.box > 0 && k !== state.box) continue;
+    const notes = boxNotes(k), fs = notes.map(n => n.f), lo = Math.max(0, Math.min(...fs)), hi = Math.min(FRETS, Math.max(...fs));
+    const d = document.createElement('div'), nk = document.createElement('div');
+    d.className = 'scroller mini';
+    d.innerHTML = `<h3 dir="rtl"><i style="background:${BOX_TINTS[(k - 1) % BOX_TINTS.length]}"></i>תיבה ${k}<small>סריגים <bdi dir="ltr">${lo}–${hi}</bdi></small></h3>`;
+    d.appendChild(nk); M.appendChild(d);
+    const mini = makeNeck(nk, lo, hi).cells;
+    mini.flat().forEach(el => { el.className = 'note hidden'; });
+    for (const { s, f, m } of notes){
+      const pc = m % 12, el = mini[s][f];
+      if (!el || accHidden(pc) || (state.filter.size && !state.filter.has(pc))) continue;
+      el.innerHTML = nmH(pc);
+      el.style.setProperty('--c', COLORS[pc]);
+      el.style.setProperty('--tc', textColor(pc));
+      el.className = 'note full' + (pc === state.root ? ' root' : '');
+      twins.set(cells[s][f], [...(twins.get(cells[s][f]) || []), el]);
+    }
+  }
+}
+$('split').addEventListener('change', e => {
+  state.split = e.target.checked;
+  if (state.split){ state.box = 0; $('boxSel').value = '0'; }   // start with all the boxes; picking one then shows just its neck
+  stopPlay(); render();
+});
+
 function paintBoxes(){
-  const on = state.mode === 'explore' && state.boxPaint && !oct.on && boxCount() > 0;
+  drawMinis();
+  const split = splitOn(), on = split || (state.mode === 'explore' && state.boxPaint && !oct.on && boxCount() > 0);
   cells.flat().forEach(n => { n.parentElement.style.backgroundImage = ''; });   // clears the practice strength map
-  if (on) drawFrames(); else clearFrames();
+  if (on && !split) drawFrames(); else clearFrames();
   const L = $('boxLegend'); L.innerHTML = '';
   if (on){
     for (let k = 1; k <= boxCount(); k++){
       const b = document.createElement('button');
       b.className = state.box === k ? 'on' : '';
       b.innerHTML = `<i style="background:${BOX_TINTS[(k - 1) % BOX_TINTS.length]}"></i>תיבה ${k}`;
-      b.title = state.box === k ? 'הצג את כל הצוואר' : 'הצג רק את תיבה ' + k;
+      b.title = state.box === k ? (split ? 'הצג את כל התיבות' : 'הצג את כל הצוואר') : 'הצג רק את תיבה ' + k;
       b.onclick = () => { state.box = state.box === k ? 0 : k; $('boxSel').value = state.box; stopPlay(); render(); };
       L.appendChild(b);
     }
@@ -1286,8 +1340,9 @@ function render(){
 }
 
 function flash(el, ms){
-  el.classList.add('flash');
-  setTimeout(() => el.classList.remove('flash'), ms);
+  const els = [el, ...(twins.get(el) || [])];
+  els.forEach(e => e.classList.add('flash'));
+  setTimeout(() => els.forEach(e => e.classList.remove('flash')), ms);
 }
 
 /* ---------- Sound: Karplus-Strong plucked string ---------- */
@@ -1730,8 +1785,8 @@ function playScale(){
   if (!SCALES[cur()]) return;
   let up;
   if (state.box > 0) up = boxNotes(state.box);
-  else up = (fretsFull() && !isChord()) ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
-  up = up.filter(n => n.f >= state.fretLo && n.f <= state.fretHi && !accHidden(n.m % 12));
+  else up = splitOn() || (fretsFull() && !isChord()) ? boxNotes(1) : scaleNotesInFrets();   // "whole neck" + focused frets: the scale in those frets
+  up = up.filter(n => (splitOn() || (n.f >= state.fretLo && n.f <= state.fretHi)) && !accHidden(n.m % 12));
   const r0 = up.findIndex(n => n.m % 12 === state.root);   // start on the tonic (e.g. C), not on the lowest scale note
   if (r0 > 0) up = up.slice(r0);
   if (state.octOnly){
@@ -2653,7 +2708,7 @@ if (!SCALES[state.chord] || !SCALES[state.chord].chord) state.chord = 'ch_maj';
 [...$('notaSeg').children].forEach(b => b.classList.toggle('on', b.dataset.n === state.nota));
 $('scaleSel').value = state.scale; $('chordSel').value = state.chord;
 $('bpm').value = state.bpm; $('bpmVal').textContent = state.bpm;
-$('octOnly').checked = state.octOnly; $('boxPaint').checked = state.boxPaint; $('above').checked = state.above;
+$('octOnly').checked = state.octOnly; $('boxPaint').checked = state.boxPaint; $('split').checked = state.split; $('above').checked = state.above;
 $('prType').value = pr.type; $('prPool').value = pr.pool; $('prDiff').value = pr.diff; $('prSmart').value = pr.smart ? '1' : '0'; $('prTimed').value = pr.timed; fillStrings();
 ['change', 'click'].forEach(ev => document.addEventListener(ev, savePrefs));
 fillBoxes();
